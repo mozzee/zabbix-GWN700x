@@ -1317,6 +1317,24 @@ zabbix_export:
           tags:
             - tag: component
               value: processes
+        - uuid: a5f62aaa56e243a48f9348808b6e1838
+          name: Process checks ignored on this host
+          type: DEPENDENT
+          key: proc.ignore
+          delay: '0'
+          history: 7d
+          trends: '0'
+          value_type: CHAR
+          master_item:
+            key: proc.walk
+          description: 'Value of {$GWN.PROC.IGNORE}: comma-separated process names whose alerts are switched off on this host.'
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - return '{$GWN.PROC.IGNORE}'.replace(/\s+/g, '').toLowerCase();
+          tags:
+            - tag: component
+              value: processes
         - uuid: 129b0b498e104092b33bc8cd2d5929af
           name: 'Process netifd: count'
           type: DEPENDENT
@@ -1339,14 +1357,6 @@ zabbix_export:
               value: processes
             - tag: process
               value: netifd
-          triggers:
-            - uuid: 8f54e53c419f4910b54d232f790ae3b8
-              expression: '{$GWN.PROC.CHECK:"netifd"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[netifd],#3)=0'
-              name: 'GWN700x: Process netifd is not running'
-              priority: HIGH
-              description: Network interface daemon (netifd) is a core firmware process and has not been seen for 3 polls. To ignore it on a router, set {$GWN.PROC.CHECK:"netifd"}=0.
-              dependencies:
-                - *id005
         - uuid: b42740ff145f4c6a9b80f9d05ae090d2
           name: 'Process dnsmasq: count'
           type: DEPENDENT
@@ -1369,14 +1379,6 @@ zabbix_export:
               value: processes
             - tag: process
               value: dnsmasq
-          triggers:
-            - uuid: 47db860859124fe3a739c0401fc2c0ad
-              expression: '{$GWN.PROC.CHECK:"dnsmasq"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[dnsmasq],#3)=0'
-              name: 'GWN700x: Process dnsmasq is not running'
-              priority: HIGH
-              description: DHCP and DNS server (dnsmasq) is a core firmware process and has not been seen for 3 polls. To ignore it on a router, set {$GWN.PROC.CHECK:"dnsmasq"}=0.
-              dependencies:
-                - *id005
         - uuid: 8a41440f148f4b10aa51897a7cab3291
           name: 'Process procd: count'
           type: DEPENDENT
@@ -1399,14 +1401,6 @@ zabbix_export:
               value: processes
             - tag: process
               value: procd
-          triggers:
-            - uuid: da5bd695644b4af9b8b4a63730969aa1
-              expression: '{$GWN.PROC.CHECK:"procd"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[procd],#3)=0'
-              name: 'GWN700x: Process procd is not running'
-              priority: HIGH
-              description: Process manager (procd) is a core firmware process and has not been seen for 3 polls. To ignore it on a router, set {$GWN.PROC.CHECK:"procd"}=0.
-              dependencies:
-                - *id005
         - uuid: c5096174e6604d6ea3c962dd82cc2319
           name: 'Process ubusd: count'
           type: DEPENDENT
@@ -1429,14 +1423,6 @@ zabbix_export:
               value: processes
             - tag: process
               value: ubusd
-          triggers:
-            - uuid: 17f113a9989e4465aa2d1c9d2d16148c
-              expression: '{$GWN.PROC.CHECK:"ubusd"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[ubusd],#3)=0'
-              name: 'GWN700x: Process ubusd is not running'
-              priority: HIGH
-              description: System message bus (ubusd) is a core firmware process and has not been seen for 3 polls. To ignore it on a router, set {$GWN.PROC.CHECK:"ubusd"}=0.
-              dependencies:
-                - *id005
         - uuid: 7e6f1c3994594550b03d84a1c92593bb
           name: 'Process mwan3track: count'
           type: DEPENDENT
@@ -1459,19 +1445,6 @@ zabbix_export:
               value: processes
             - tag: process
               value: mwan3track
-          triggers:
-            - uuid: 71c1cb82b56a480da0362a8458deac08
-              expression: '{$GWN.PROC.CHECK:"mwan3track"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[mwan3track],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[mwan3track],#4)>0'
-              recovery_mode: RECOVERY_EXPRESSION
-              recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[mwan3track])>0
-              name: 'GWN700x: Process mwan3track is not running'
-              priority: AVERAGE
-              description: Multi-WAN health tracking (mwan3track) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again. Suppressed while "WAN link down" is active, because the firmware stops it with the WAN.
-              dependencies:
-                - *id005
-                - &id007
-                  name: 'GWN700x: WAN link down (fewer WAN IPs than normal)'
-                  expression: '({$GWN.WAN.EXPECTED}>0 and last(/Grandstream GWN700x by SNMP/gwn.wan.up_count)<{$GWN.WAN.EXPECTED}) or ({$GWN.WAN.EXPECTED}=0 and last(/Grandstream GWN700x by SNMP/gwn.wan.up_count)<max(/Grandstream GWN700x by SNMP/gwn.wan.up_count,{$GWN.WAN.BASELINE}))'
         - uuid: dd00290c44c24a329a19916bf21ffb07
           name: 'Process pppd: count'
           type: DEPENDENT
@@ -1494,17 +1467,6 @@ zabbix_export:
               value: processes
             - tag: process
               value: pppd
-          triggers:
-            - uuid: e4fcb86b4dba4602b2575beac2952710
-              expression: '{$GWN.PROC.CHECK:"pppd"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[pppd],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[pppd],#4)>0'
-              recovery_mode: RECOVERY_EXPRESSION
-              recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[pppd])>0
-              name: 'GWN700x: Process pppd is not running'
-              priority: AVERAGE
-              description: PPPoE client (pppd) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again. Suppressed while "WAN link down" is active, because the firmware stops it with the WAN.
-              dependencies:
-                - *id005
-                - *id007
         - uuid: a94486aaea1d4c84ae07d943cb7b2108
           name: 'Process zebra: count'
           type: DEPENDENT
@@ -1527,16 +1489,6 @@ zabbix_export:
               value: processes
             - tag: process
               value: zebra
-          triggers:
-            - uuid: 5cdd809d42dc4cd3b1f283ec3e9190b3
-              expression: '{$GWN.PROC.CHECK:"zebra"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[zebra],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[zebra],#4)>0'
-              recovery_mode: RECOVERY_EXPRESSION
-              recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[zebra])>0
-              name: 'GWN700x: Process zebra is not running'
-              priority: AVERAGE
-              description: Routing daemon (FRR) (zebra) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again.
-              dependencies:
-                - *id005
         - uuid: 80efa7d6e0164ce4846602a45bba024e
           name: 'Process cfmanager: count'
           type: DEPENDENT
@@ -1559,14 +1511,6 @@ zabbix_export:
               value: processes
             - tag: process
               value: cfmanager
-          triggers:
-            - uuid: c24aefd9f8064779b2e157158dc0e24e
-              expression: '{$GWN.PROC.CHECK:"cfmanager"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[cfmanager],#3)=0'
-              name: 'GWN700x: Process cfmanager is not running'
-              priority: AVERAGE
-              description: Grandstream configuration manager (cfmanager) is a core firmware process and has not been seen for 3 polls. To ignore it on a router, set {$GWN.PROC.CHECK:"cfmanager"}=0.
-              dependencies:
-                - *id005
         - uuid: a23901ddc4104e11a5a35b493e15f191
           name: 'Process controller: count'
           type: DEPENDENT
@@ -1589,16 +1533,6 @@ zabbix_export:
               value: processes
             - tag: process
               value: controller
-          triggers:
-            - uuid: bd06b54f2f9c43fa84a58ab1d6a7a8fd
-              expression: '{$GWN.PROC.CHECK:"controller"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[controller],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[controller],#4)>0'
-              recovery_mode: RECOVERY_EXPRESSION
-              recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[controller])>0
-              name: 'GWN700x: Process controller is not running'
-              priority: WARNING
-              description: Grandstream AP controller (controller) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again.
-              dependencies:
-                - *id005
         - uuid: a417dbd4360f4e73bc8f788acd9886a6
           name: 'Process clients_center: count'
           type: DEPENDENT
@@ -1621,16 +1555,6 @@ zabbix_export:
               value: processes
             - tag: process
               value: clients_center
-          triggers:
-            - uuid: f4333821527343b997fbd8e42f7957ff
-              expression: '{$GWN.PROC.CHECK:"clients_center"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[clients_center],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[clients_center],#4)>0'
-              recovery_mode: RECOVERY_EXPRESSION
-              recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[clients_center])>0
-              name: 'GWN700x: Process clients_center is not running'
-              priority: WARNING
-              description: Grandstream client tracking (clients_center) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again.
-              dependencies:
-                - *id005
         - uuid: 4f7ab126002749db8a454f39537cb79a
           name: 'Process nginx: count'
           type: DEPENDENT
@@ -1653,14 +1577,6 @@ zabbix_export:
               value: processes
             - tag: process
               value: nginx
-          triggers:
-            - uuid: 28e6f237ed394e64b53fe6ba592e9671
-              expression: '{$GWN.PROC.CHECK:"nginx"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[nginx],#3)=0'
-              name: 'GWN700x: Process nginx is not running'
-              priority: WARNING
-              description: Web management GUI (nginx) is a core firmware process and has not been seen for 3 polls. To ignore it on a router, set {$GWN.PROC.CHECK:"nginx"}=0.
-              dependencies:
-                - *id005
         - uuid: 372cd74c756c4744b4127983303a650b
           name: 'Process ntpd: count'
           type: DEPENDENT
@@ -1683,16 +1599,6 @@ zabbix_export:
               value: processes
             - tag: process
               value: ntpd
-          triggers:
-            - uuid: 0ba4681cd439491fb4d566cb83ecf1e8
-              expression: '{$GWN.PROC.CHECK:"ntpd"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[ntpd],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[ntpd],#4)>0'
-              recovery_mode: RECOVERY_EXPRESSION
-              recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[ntpd])>0
-              name: 'GWN700x: Process ntpd is not running'
-              priority: WARNING
-              description: NTP time sync (ntpd) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again.
-              dependencies:
-                - *id005
         - uuid: 4e2cc5b6a87a4f9ca7c656c329c0441b
           name: 'Process logd: count'
           type: DEPENDENT
@@ -1715,14 +1621,6 @@ zabbix_export:
               value: processes
             - tag: process
               value: logd
-          triggers:
-            - uuid: e16a0d9168824b989088b83e554001d5
-              expression: '{$GWN.PROC.CHECK:"logd"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[logd],#3)=0'
-              name: 'GWN700x: Process logd is not running'
-              priority: WARNING
-              description: System logger (logd) is a core firmware process and has not been seen for 3 polls. To ignore it on a router, set {$GWN.PROC.CHECK:"logd"}=0.
-              dependencies:
-                - *id005
         - uuid: 37e1f59011ed48db905cf22c55021898
           name: 'Process crond: count'
           type: DEPENDENT
@@ -1745,16 +1643,6 @@ zabbix_export:
               value: processes
             - tag: process
               value: crond
-          triggers:
-            - uuid: 1aeecb0ef18d4c079d6048b8ea74de47
-              expression: '{$GWN.PROC.CHECK:"crond"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[crond],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[crond],#4)>0'
-              recovery_mode: RECOVERY_EXPRESSION
-              recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[crond])>0
-              name: 'GWN700x: Process crond is not running'
-              priority: WARNING
-              description: Scheduler (crond) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again.
-              dependencies:
-                - *id005
         - uuid: 0452f657f6a0461bb8546cfa1f126b48
           name: 'Process dynamic_dns_upd: count'
           type: DEPENDENT
@@ -1777,17 +1665,6 @@ zabbix_export:
               value: processes
             - tag: process
               value: dynamic_dns_upd
-          triggers:
-            - uuid: 937ed00a54d54393943d3e1d3c70d437
-              expression: '{$GWN.PROC.CHECK:"dynamic_dns_upd"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[dynamic_dns_upd],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[dynamic_dns_upd],#4)>0'
-              recovery_mode: RECOVERY_EXPRESSION
-              recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[dynamic_dns_upd])>0
-              name: 'GWN700x: Process dynamic_dns_upd is not running'
-              priority: WARNING
-              description: Dynamic DNS updater (dynamic_dns_upd) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again. Suppressed while "WAN link down" is active, because the firmware stops it with the WAN.
-              dependencies:
-                - *id005
-                - *id007
         - uuid: 269f8c107317465997d6151bb0a7d79f
           name: 'Process gsdpi: count'
           type: DEPENDENT
@@ -1810,16 +1687,6 @@ zabbix_export:
               value: processes
             - tag: process
               value: gsdpi
-          triggers:
-            - uuid: e963ffaf0fc446be990d018d548525b6
-              expression: '{$GWN.PROC.CHECK:"gsdpi"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[gsdpi],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[gsdpi],#4)>0'
-              recovery_mode: RECOVERY_EXPRESSION
-              recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[gsdpi])>0
-              name: 'GWN700x: Process gsdpi is not running'
-              priority: INFO
-              description: DPI / application identification (gsdpi) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again.
-              dependencies:
-                - *id005
         - uuid: 11fb9160f7334c139e93405d99596757
           name: 'Process lldpd: count'
           type: DEPENDENT
@@ -1842,16 +1709,6 @@ zabbix_export:
               value: processes
             - tag: process
               value: lldpd
-          triggers:
-            - uuid: 5f67348a0b2841e0b774992076e562a1
-              expression: '{$GWN.PROC.CHECK:"lldpd"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[lldpd],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[lldpd],#4)>0'
-              recovery_mode: RECOVERY_EXPRESSION
-              recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[lldpd])>0
-              name: 'GWN700x: Process lldpd is not running'
-              priority: INFO
-              description: LLDP (lldpd) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again.
-              dependencies:
-                - *id005
       discovery_rules:
         - uuid: e6e9bddf16154ca29246842cbaa5e58a
           name: Network interfaces discovery
@@ -1883,7 +1740,7 @@ zabbix_export:
               history: 31d
               trends: 365d
               units: bps
-              preprocessing: &id008
+              preprocessing: &id007
                 - *id006
                 - type: MULTIPLIER
                   parameters:
@@ -1891,7 +1748,7 @@ zabbix_export:
               tags:
                 - tag: component
                   value: network
-                - &id009
+                - &id008
                   tag: interface
                   value: '{#IFNAME}'
             - uuid: 789ca8ade9884fb6bacf442eeab98d49
@@ -1903,11 +1760,11 @@ zabbix_export:
               history: 31d
               trends: 365d
               units: bps
-              preprocessing: *id008
+              preprocessing: *id007
               tags:
                 - tag: component
                   value: network
-                - *id009
+                - *id008
             - uuid: 847beda48ef44e1390be3ecb872b4d4c
               name: 'Interface {#IFNAME}: Packets received'
               type: SNMP_AGENT
@@ -1922,7 +1779,7 @@ zabbix_export:
               tags:
                 - tag: component
                   value: network
-                - *id009
+                - *id008
             - uuid: 9571af7c23fe40f097b932e0ea634a63
               name: 'Interface {#IFNAME}: Packets sent'
               type: SNMP_AGENT
@@ -1937,7 +1794,7 @@ zabbix_export:
               tags:
                 - tag: component
                   value: network
-                - *id009
+                - *id008
             - uuid: 8698c9e6bb8f484aa6241d42b676b858
               name: 'Interface {#IFNAME}: Multicast packets received'
               type: SNMP_AGENT
@@ -1952,7 +1809,7 @@ zabbix_export:
               tags:
                 - tag: component
                   value: network
-                - *id009
+                - *id008
             - uuid: 23f5bd90c5074b209bf3d80e75bad6fd
               name: 'Interface {#IFNAME}: Inbound errors'
               type: SNMP_AGENT
@@ -1966,7 +1823,7 @@ zabbix_export:
               tags:
                 - tag: component
                   value: network
-                - *id009
+                - *id008
             - uuid: 0c3d06d17d10460f82d2ec0b48fba6fa
               name: 'Interface {#IFNAME}: Outbound errors'
               type: SNMP_AGENT
@@ -1980,7 +1837,7 @@ zabbix_export:
               tags:
                 - tag: component
                   value: network
-                - *id009
+                - *id008
             - uuid: 72470e5c04c14b50a240afb06a5174a2
               name: 'Interface {#IFNAME}: Inbound discards'
               type: SNMP_AGENT
@@ -1994,7 +1851,7 @@ zabbix_export:
               tags:
                 - tag: component
                   value: network
-                - *id009
+                - *id008
             - uuid: 47e8c27817fd4dc0ac7ab636ddfb02ac
               name: 'Interface {#IFNAME}: Outbound discards'
               type: SNMP_AGENT
@@ -2008,7 +1865,7 @@ zabbix_export:
               tags:
                 - tag: component
                   value: network
-                - *id009
+                - *id008
             - uuid: 2e6cb42b13c542ff895da58ca0234b31
               name: 'Interface {#IFNAME}: Operational status'
               type: SNMP_AGENT
@@ -2021,7 +1878,7 @@ zabbix_export:
               tags:
                 - tag: component
                   value: network
-                - *id009
+                - *id008
             - uuid: 9550d47f8e3843928fd0a721b4d2ec35
               name: 'Interface {#IFNAME}: Admin status'
               type: SNMP_AGENT
@@ -2034,7 +1891,7 @@ zabbix_export:
               tags:
                 - tag: component
                   value: network
-                - *id009
+                - *id008
             - uuid: e33d920559f7422bb044e65b1e474411
               name: 'Interface {#IFNAME}: Link speed'
               type: SNMP_AGENT
@@ -2051,7 +1908,7 @@ zabbix_export:
               tags:
                 - tag: component
                   value: network
-                - *id009
+                - *id008
             - uuid: 603b8a8268784d1587b86a505dd7a893
               name: 'Interface {#IFNAME}: Bandwidth used for alerts'
               type: CALCULATED
@@ -2064,7 +1921,7 @@ zabbix_export:
               tags:
                 - tag: component
                   value: network
-                - *id009
+                - *id008
             - uuid: c51879d185914fadb904286338fab23b
               name: 'Interface {#IFNAME}: Inbound utilization'
               type: CALCULATED
@@ -2078,7 +1935,7 @@ zabbix_export:
               tags:
                 - tag: component
                   value: network
-                - *id009
+                - *id008
             - uuid: c8fe72c544cf49cba06e87e5635fe789
               name: 'Interface {#IFNAME}: Outbound utilization'
               type: CALCULATED
@@ -2091,7 +1948,7 @@ zabbix_export:
               tags:
                 - tag: component
                   value: network
-                - *id009
+                - *id008
             - uuid: ee19f3be484241eca15015a791a184c5
               name: 'Interface {#IFNAME}: MTU'
               type: SNMP_AGENT
@@ -2104,7 +1961,7 @@ zabbix_export:
               tags:
                 - tag: component
                   value: network
-                - *id009
+                - *id008
             - uuid: b5a7514e65284c9ab321916ebf432664
               name: 'Port {#IFNAME} {$IF.LABEL:"{#IFNAME}"}: link state'
               type: DEPENDENT
@@ -4632,6 +4489,9 @@ zabbix_export:
         - macro: '{$GWN.SNMP.AUTHFAIL.MAX}'
           value: '0'
           description: SNMP auth failures allowed per 5-minute poll.
+        - macro: '{$GWN.PROC.IGNORE}'
+          value: ''
+          description: Comma-separated processes not monitored on this host, e.g. pppd,mwan3track,dynamic_dns_upd. Also closes their open alerts.
         - macro: '{$GWN.PROC.CHECK}'
           value: '1'
           description: Process checks on (1) or off (0). Use context, e.g. {$GWN.PROC.CHECK:"pppd"}=0.
@@ -4740,6 +4600,150 @@ zabbix_export:
       opdata: 'Load 15m: {ITEM.LASTVALUE1}, cores: {ITEM.LASTVALUE2}'
       priority: WARNING
       description: 15-minute load above {$LOAD_AVG_PER_CPU.MAX.WARN} per core (cores detected automatically). Kernel networking threads inflate load on these routers, so judge by CPU utilization first.
+    - uuid: 8f54e53c419f4910b54d232f790ae3b8
+      expression: '{$GWN.PROC.CHECK:"netifd"}=1 and find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)netifd(,|$)")=0 and max(/Grandstream GWN700x by SNMP/proc.num[netifd],#3)=0'
+      name: 'GWN700x: Process netifd is not running'
+      priority: HIGH
+      description: Network interface daemon (netifd) is a core firmware process and has not been seen for 3 polls. To ignore it on a router, add it to {$GWN.PROC.IGNORE} or set {$GWN.PROC.CHECK:"netifd"}=0.
+      dependencies:
+        - *id005
+    - uuid: 47db860859124fe3a739c0401fc2c0ad
+      expression: '{$GWN.PROC.CHECK:"dnsmasq"}=1 and find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)dnsmasq(,|$)")=0 and max(/Grandstream GWN700x by SNMP/proc.num[dnsmasq],#3)=0'
+      name: 'GWN700x: Process dnsmasq is not running'
+      priority: HIGH
+      description: DHCP and DNS server (dnsmasq) is a core firmware process and has not been seen for 3 polls. To ignore it on a router, add it to {$GWN.PROC.IGNORE} or set {$GWN.PROC.CHECK:"dnsmasq"}=0.
+      dependencies:
+        - *id005
+    - uuid: da5bd695644b4af9b8b4a63730969aa1
+      expression: '{$GWN.PROC.CHECK:"procd"}=1 and find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)procd(,|$)")=0 and max(/Grandstream GWN700x by SNMP/proc.num[procd],#3)=0'
+      name: 'GWN700x: Process procd is not running'
+      priority: HIGH
+      description: Process manager (procd) is a core firmware process and has not been seen for 3 polls. To ignore it on a router, add it to {$GWN.PROC.IGNORE} or set {$GWN.PROC.CHECK:"procd"}=0.
+      dependencies:
+        - *id005
+    - uuid: 17f113a9989e4465aa2d1c9d2d16148c
+      expression: '{$GWN.PROC.CHECK:"ubusd"}=1 and find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)ubusd(,|$)")=0 and max(/Grandstream GWN700x by SNMP/proc.num[ubusd],#3)=0'
+      name: 'GWN700x: Process ubusd is not running'
+      priority: HIGH
+      description: System message bus (ubusd) is a core firmware process and has not been seen for 3 polls. To ignore it on a router, add it to {$GWN.PROC.IGNORE} or set {$GWN.PROC.CHECK:"ubusd"}=0.
+      dependencies:
+        - *id005
+    - uuid: 71c1cb82b56a480da0362a8458deac08
+      expression: '{$GWN.PROC.CHECK:"mwan3track"}=1 and find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)mwan3track(,|$)")=0 and max(/Grandstream GWN700x by SNMP/proc.num[mwan3track],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[mwan3track],#4)>0'
+      recovery_mode: RECOVERY_EXPRESSION
+      recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[mwan3track])>0 or {$GWN.PROC.CHECK:"mwan3track"}=0 or find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)mwan3track(,|$)")=1
+      name: 'GWN700x: Process mwan3track is not running'
+      priority: AVERAGE
+      description: Multi-WAN health tracking (mwan3track) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again, or when it is listed in {$GWN.PROC.IGNORE} (or {$GWN.PROC.CHECK:"mwan3track"}=0) on the host. Suppressed while "WAN link down" is active, because the firmware stops it with the WAN.
+      dependencies:
+        - *id005
+        - &id009
+          name: 'GWN700x: WAN link down (fewer WAN IPs than normal)'
+          expression: '({$GWN.WAN.EXPECTED}>0 and last(/Grandstream GWN700x by SNMP/gwn.wan.up_count)<{$GWN.WAN.EXPECTED}) or ({$GWN.WAN.EXPECTED}=0 and last(/Grandstream GWN700x by SNMP/gwn.wan.up_count)<max(/Grandstream GWN700x by SNMP/gwn.wan.up_count,{$GWN.WAN.BASELINE}))'
+    - uuid: e4fcb86b4dba4602b2575beac2952710
+      expression: '{$GWN.PROC.CHECK:"pppd"}=1 and find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)pppd(,|$)")=0 and max(/Grandstream GWN700x by SNMP/proc.num[pppd],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[pppd],#4)>0'
+      recovery_mode: RECOVERY_EXPRESSION
+      recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[pppd])>0 or {$GWN.PROC.CHECK:"pppd"}=0 or find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)pppd(,|$)")=1
+      name: 'GWN700x: Process pppd is not running'
+      priority: AVERAGE
+      description: PPPoE client (pppd) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again, or when it is listed in {$GWN.PROC.IGNORE} (or {$GWN.PROC.CHECK:"pppd"}=0) on the host. Suppressed while "WAN link down" is active, because the firmware stops it with the WAN.
+      dependencies:
+        - *id005
+        - *id009
+    - uuid: 5cdd809d42dc4cd3b1f283ec3e9190b3
+      expression: '{$GWN.PROC.CHECK:"zebra"}=1 and find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)zebra(,|$)")=0 and max(/Grandstream GWN700x by SNMP/proc.num[zebra],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[zebra],#4)>0'
+      recovery_mode: RECOVERY_EXPRESSION
+      recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[zebra])>0 or {$GWN.PROC.CHECK:"zebra"}=0 or find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)zebra(,|$)")=1
+      name: 'GWN700x: Process zebra is not running'
+      priority: AVERAGE
+      description: Routing daemon (FRR) (zebra) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again, or when it is listed in {$GWN.PROC.IGNORE} (or {$GWN.PROC.CHECK:"zebra"}=0) on the host.
+      dependencies:
+        - *id005
+    - uuid: c24aefd9f8064779b2e157158dc0e24e
+      expression: '{$GWN.PROC.CHECK:"cfmanager"}=1 and find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)cfmanager(,|$)")=0 and max(/Grandstream GWN700x by SNMP/proc.num[cfmanager],#3)=0'
+      name: 'GWN700x: Process cfmanager is not running'
+      priority: AVERAGE
+      description: Grandstream configuration manager (cfmanager) is a core firmware process and has not been seen for 3 polls. To ignore it on a router, add it to {$GWN.PROC.IGNORE} or set {$GWN.PROC.CHECK:"cfmanager"}=0.
+      dependencies:
+        - *id005
+    - uuid: bd06b54f2f9c43fa84a58ab1d6a7a8fd
+      expression: '{$GWN.PROC.CHECK:"controller"}=1 and find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)controller(,|$)")=0 and max(/Grandstream GWN700x by SNMP/proc.num[controller],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[controller],#4)>0'
+      recovery_mode: RECOVERY_EXPRESSION
+      recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[controller])>0 or {$GWN.PROC.CHECK:"controller"}=0 or find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)controller(,|$)")=1
+      name: 'GWN700x: Process controller is not running'
+      priority: WARNING
+      description: Grandstream AP controller (controller) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again, or when it is listed in {$GWN.PROC.IGNORE} (or {$GWN.PROC.CHECK:"controller"}=0) on the host.
+      dependencies:
+        - *id005
+    - uuid: f4333821527343b997fbd8e42f7957ff
+      expression: '{$GWN.PROC.CHECK:"clients_center"}=1 and find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)clients_center(,|$)")=0 and max(/Grandstream GWN700x by SNMP/proc.num[clients_center],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[clients_center],#4)>0'
+      recovery_mode: RECOVERY_EXPRESSION
+      recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[clients_center])>0 or {$GWN.PROC.CHECK:"clients_center"}=0 or find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)clients_center(,|$)")=1
+      name: 'GWN700x: Process clients_center is not running'
+      priority: WARNING
+      description: Grandstream client tracking (clients_center) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again, or when it is listed in {$GWN.PROC.IGNORE} (or {$GWN.PROC.CHECK:"clients_center"}=0) on the host.
+      dependencies:
+        - *id005
+    - uuid: 28e6f237ed394e64b53fe6ba592e9671
+      expression: '{$GWN.PROC.CHECK:"nginx"}=1 and find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)nginx(,|$)")=0 and max(/Grandstream GWN700x by SNMP/proc.num[nginx],#3)=0'
+      name: 'GWN700x: Process nginx is not running'
+      priority: WARNING
+      description: Web management GUI (nginx) is a core firmware process and has not been seen for 3 polls. To ignore it on a router, add it to {$GWN.PROC.IGNORE} or set {$GWN.PROC.CHECK:"nginx"}=0.
+      dependencies:
+        - *id005
+    - uuid: 0ba4681cd439491fb4d566cb83ecf1e8
+      expression: '{$GWN.PROC.CHECK:"ntpd"}=1 and find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)ntpd(,|$)")=0 and max(/Grandstream GWN700x by SNMP/proc.num[ntpd],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[ntpd],#4)>0'
+      recovery_mode: RECOVERY_EXPRESSION
+      recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[ntpd])>0 or {$GWN.PROC.CHECK:"ntpd"}=0 or find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)ntpd(,|$)")=1
+      name: 'GWN700x: Process ntpd is not running'
+      priority: WARNING
+      description: NTP time sync (ntpd) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again, or when it is listed in {$GWN.PROC.IGNORE} (or {$GWN.PROC.CHECK:"ntpd"}=0) on the host.
+      dependencies:
+        - *id005
+    - uuid: e16a0d9168824b989088b83e554001d5
+      expression: '{$GWN.PROC.CHECK:"logd"}=1 and find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)logd(,|$)")=0 and max(/Grandstream GWN700x by SNMP/proc.num[logd],#3)=0'
+      name: 'GWN700x: Process logd is not running'
+      priority: WARNING
+      description: System logger (logd) is a core firmware process and has not been seen for 3 polls. To ignore it on a router, add it to {$GWN.PROC.IGNORE} or set {$GWN.PROC.CHECK:"logd"}=0.
+      dependencies:
+        - *id005
+    - uuid: 1aeecb0ef18d4c079d6048b8ea74de47
+      expression: '{$GWN.PROC.CHECK:"crond"}=1 and find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)crond(,|$)")=0 and max(/Grandstream GWN700x by SNMP/proc.num[crond],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[crond],#4)>0'
+      recovery_mode: RECOVERY_EXPRESSION
+      recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[crond])>0 or {$GWN.PROC.CHECK:"crond"}=0 or find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)crond(,|$)")=1
+      name: 'GWN700x: Process crond is not running'
+      priority: WARNING
+      description: Scheduler (crond) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again, or when it is listed in {$GWN.PROC.IGNORE} (or {$GWN.PROC.CHECK:"crond"}=0) on the host.
+      dependencies:
+        - *id005
+    - uuid: 937ed00a54d54393943d3e1d3c70d437
+      expression: '{$GWN.PROC.CHECK:"dynamic_dns_upd"}=1 and find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)dynamic_dns_upd(,|$)")=0 and max(/Grandstream GWN700x by SNMP/proc.num[dynamic_dns_upd],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[dynamic_dns_upd],#4)>0'
+      recovery_mode: RECOVERY_EXPRESSION
+      recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[dynamic_dns_upd])>0 or {$GWN.PROC.CHECK:"dynamic_dns_upd"}=0 or find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)dynamic_dns_upd(,|$)")=1
+      name: 'GWN700x: Process dynamic_dns_upd is not running'
+      priority: WARNING
+      description: Dynamic DNS updater (dynamic_dns_upd) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again, or when it is listed in {$GWN.PROC.IGNORE} (or {$GWN.PROC.CHECK:"dynamic_dns_upd"}=0) on the host. Suppressed while "WAN link down" is active, because the firmware stops it with the WAN.
+      dependencies:
+        - *id005
+        - *id009
+    - uuid: e963ffaf0fc446be990d018d548525b6
+      expression: '{$GWN.PROC.CHECK:"gsdpi"}=1 and find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)gsdpi(,|$)")=0 and max(/Grandstream GWN700x by SNMP/proc.num[gsdpi],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[gsdpi],#4)>0'
+      recovery_mode: RECOVERY_EXPRESSION
+      recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[gsdpi])>0 or {$GWN.PROC.CHECK:"gsdpi"}=0 or find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)gsdpi(,|$)")=1
+      name: 'GWN700x: Process gsdpi is not running'
+      priority: INFO
+      description: DPI / application identification (gsdpi) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again, or when it is listed in {$GWN.PROC.IGNORE} (or {$GWN.PROC.CHECK:"gsdpi"}=0) on the host.
+      dependencies:
+        - *id005
+    - uuid: 5f67348a0b2841e0b774992076e562a1
+      expression: '{$GWN.PROC.CHECK:"lldpd"}=1 and find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)lldpd(,|$)")=0 and max(/Grandstream GWN700x by SNMP/proc.num[lldpd],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[lldpd],#4)>0'
+      recovery_mode: RECOVERY_EXPRESSION
+      recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[lldpd])>0 or {$GWN.PROC.CHECK:"lldpd"}=0 or find(/Grandstream GWN700x by SNMP/proc.ignore,,"regexp","(^|,)lldpd(,|$)")=1
+      name: 'GWN700x: Process lldpd is not running'
+      priority: INFO
+      description: LLDP (lldpd) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again, or when it is listed in {$GWN.PROC.IGNORE} (or {$GWN.PROC.CHECK:"lldpd"}=0) on the host.
+      dependencies:
+        - *id005
   graphs:
     - uuid: fe47fa50510c4421b44e7a6ea2993496
       name: 'GWN700x: CPU utilization by state'

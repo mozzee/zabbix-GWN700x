@@ -13,7 +13,7 @@ details such as port names, WAN interfaces and ISP bandwidth are set per host wi
 | Zabbix | 7.0 or later (export format 7.0; imports into 7.2 and 7.4) |
 | SNMP | v3 recommended, v2c supported, v1 not supported |
 | Built and tested on | GWN7003, firmware 1.0.11.63 (Net-SNMP 5.9.4) |
-| Contents | 98 items, 5 discovery rules (25 item prototypes), 55 triggers, a 4-page dashboard |
+| Contents | 99 items, 5 discovery rules (25 item prototypes), 55 triggers, a 4-page dashboard |
 
 ## Repository layout
 
@@ -160,7 +160,8 @@ outage is visible even while the router stays reachable over the other WAN. Use 
 | When | Set |
 |---|---|
 | You want a fixed WAN count instead of the learned one | `{$GWN.WAN.EXPECTED}` = number of WANs |
-| A core process is intentionally not running | `{$GWN.PROC.CHECK:"<process>"}` = `0` |
+| Some processes should not be monitored on this router (for example a site without PPPoE, Multi-WAN or DDNS) | `{$GWN.PROC.IGNORE}` = `pppd,mwan3track,dynamic_dns_upd` (comma-separated; also closes their open alerts) |
+| A single process should not be monitored (alternative form) | `{$GWN.PROC.CHECK:"<process>"}` = `0` |
 | An interface should never raise link-down | `{$IFCONTROL:"<ifname>"}` = `0` |
 | You know the normal minimum number of clients | `{$GWN.CLIENTS.MIN}` = that number |
 | Higher-latency path (satellite, long-haul) | `{$ICMP_RESPONSE_TIME_WARN}` = seconds, e.g. `0.4` |
@@ -175,7 +176,8 @@ outage is visible even while the router stays reachable over the other WAN. Use 
 - **Feature processes** (pppd, mwan3track, DDNS updater, zebra, AP controller, client tracking, ntpd, DPI,
   LLDP): alert only when a process that was running stops, and clear when it runs again. Routers that never use a
   feature never alert for it. pppd, mwan3track and the DDNS updater are suppressed while "WAN link down" is
-  active, because the firmware stops them with the WAN.
+  active, because the firmware stops them with the WAN. To switch off several process checks on one router, list
+  them in `{$GWN.PROC.IGNORE}`, for example `pppd,mwan3track,dynamic_dns_upd`.
 - **Core processes** (procd, ubusd, netifd, dnsmasq, logd, nginx, cfmanager): alert whenever missing.
 - **Ports:** link-down alerts fire only on an up-to-down change, so ports that were never connected stay quiet.
 
@@ -200,6 +202,7 @@ Dashboards**.
 | `{$GWN.CLIENTS.MIN}` | `0` | Minimum expected wired clients. Set to your normal floor after a few days. |
 | `{$GWN.HTTPS.PORT}` | `443` | Web GUI HTTPS port. |
 | `{$GWN.PROC.CHECK}` | `1` | Process checks on (1) or off (0). Use context, e.g. {$GWN.PROC.CHECK:"pppd"}=0. |
+| `{$GWN.PROC.IGNORE}` | (empty) | Comma-separated processes not monitored on this host, e.g. pppd,mwan3track,dynamic_dns_upd. Also closes their open alerts. |
 | `{$GWN.PRTABLE.NOT_MATCHES}` | `^(smbd\|nmbd)$` | Firmware process checks to ignore. |
 | `{$GWN.SNMP.AUTHFAIL.MAX}` | `0` | SNMP auth failures allowed per 5-minute poll. |
 | `{$GWN.TIME.DIFF.MAX}` | `60` | Maximum allowed clock difference, seconds. |
@@ -361,6 +364,11 @@ Walks contain WAN and LAN IPs and client MAC addresses. Mask them before sharing
 - SNMP walks contain WAN and LAN IPs and client MAC addresses. Mask them before sharing outside your team.
 
 ## Changelog
+
+**1.0.1**
+- `{$GWN.PROC.IGNORE}`: one comma-separated macro to switch off several process checks per host.
+- Setting a process to ignored also closes its open alert.
+- WAN IP value refreshes every 10 minutes even when unchanged, so WAN triggers re-evaluate after template changes.
 
 **1.0.0**
 - Initial release: SNMP template and dashboard for GWN7001/7002/7003.
