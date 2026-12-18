@@ -1,0 +1,4855 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+    - uuid: 36bff6c29af64692839d077febfc7079
+      name: Templates/Network devices
+  templates:
+    - uuid: 938f8bbea3194e08a9d369f5ce6ef02d
+      template: Grandstream GWN700x by SNMP
+      name: Grandstream GWN700x by SNMP
+      description: 'Grandstream GWN700x Multi-WAN VPN routers (GWN7001, GWN7002, GWN7003), SNMPv3 or v2c. Uses the Grandstream router MIB (device, WAN IPs, clients, managed SSIDs), IF-MIB, HOST-RESOURCES-MIB, UCD-SNMP-MIB and SNMP-USM counters. Adapts per router: WAN count and CPU cores are learned automatically, and optional features (PPPoE, Multi-WAN, DDNS, routing, AP controller) only alert when they stop after having run. Per-host settings: port labels {$IF.LABEL:"<ifname>"}, WAN interfaces {$GWN.WAN.IFNAME.MATCHES}, ISP bandwidth {$IF.BW.MBPS:"<ifname>"}. Built and tested against a GWN7003 on firmware 1.0.11.63.'
+      vendor:
+        name: Community
+        version: 7.0-1
+      groups:
+        - name: Templates/Network devices
+      items:
+        - uuid: 504681025f8945efb0b3789f33d5cc0a
+          name: ICMP ping
+          type: SIMPLE
+          key: icmpping
+          delay: 1m
+          history: 31d
+          valuemap:
+            name: Service state
+          tags:
+            - tag: component
+              value: health
+          triggers:
+            - uuid: a0f79b07d3b04eccbea6d76370c7b3fd
+              expression: max(/Grandstream GWN700x by SNMP/icmpping,#3)=0
+              name: 'GWN700x: Unavailable by ICMP ping'
+              priority: HIGH
+              description: No reply to the last 3 pings. If you poll over a WAN IP, this WAN or the whole site is down.
+        - uuid: da18391960864c5caf8ffa82796485b8
+          name: ICMP loss
+          type: SIMPLE
+          key: icmppingloss
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          units: '%'
+          tags:
+            - tag: component
+              value: health
+          triggers:
+            - uuid: 8f941f8d410c42098c877c2b61c6c0f4
+              expression: min(/Grandstream GWN700x by SNMP/icmppingloss,5m)>{$ICMP_LOSS_WARN} and min(/Grandstream GWN700x by SNMP/icmppingloss,5m)<100
+              name: 'GWN700x: High ICMP ping loss'
+              opdata: 'Loss: {ITEM.LASTVALUE1}'
+              priority: WARNING
+              dependencies:
+                - &id001
+                  name: 'GWN700x: Unavailable by ICMP ping'
+                  expression: max(/Grandstream GWN700x by SNMP/icmpping,#3)=0
+        - uuid: 923421a770a546cab4b05c01f9f4803e
+          name: ICMP response time
+          type: SIMPLE
+          key: icmppingsec
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          units: s
+          tags:
+            - tag: component
+              value: health
+          triggers:
+            - uuid: 59dbb32d79874538b27df8dad449bbd4
+              expression: avg(/Grandstream GWN700x by SNMP/icmppingsec,5m)>{$ICMP_RESPONSE_TIME_WARN}
+              name: 'GWN700x: High ICMP ping response time'
+              opdata: 'Avg 5m: {ITEM.LASTVALUE1}'
+              priority: WARNING
+              dependencies:
+                - *id001
+        - uuid: 8628df327f154f3ba1acf76ac94a22ad
+          name: SNMP agent availability
+          type: INTERNAL
+          key: zabbix[host,snmp,available]
+          delay: 1m
+          history: 31d
+          valuemap:
+            name: zabbix.host.available
+          tags:
+            - tag: component
+              value: health
+          triggers:
+            - uuid: 2fde75f681244dc69370b7d7b36cdb0d
+              expression: max(/Grandstream GWN700x by SNMP/zabbix[host,snmp,available],{$SNMP.TIMEOUT})=0
+              name: 'GWN700x: No SNMP data collection'
+              priority: WARNING
+              description: 'SNMP not answering: check Maintenance > SNMP (user enabled, Allowed Source IP = Zabbix public IP) and UDP 161 on the WAN.'
+              dependencies:
+                - *id001
+        - uuid: 8653ff0f3d8843529c8b60336b479d2d
+          name: Web GUI (HTTPS) service
+          type: SIMPLE
+          key: net.tcp.service[https,,{$GWN.HTTPS.PORT}]
+          delay: 1m
+          history: 31d
+          description: 'Disabled by default: enable only if the web GUI is meant to be reachable from Zabbix.'
+          valuemap:
+            name: Service state
+          status: DISABLED
+          tags:
+            - tag: component
+              value: health
+          triggers:
+            - uuid: 04fabd33f1ec45c68d90d0659253bc2e
+              expression: max(/Grandstream GWN700x by SNMP/net.tcp.service[https,,{$GWN.HTTPS.PORT}],#3)=0
+              name: 'GWN700x: Web management (HTTPS) is not responding'
+              priority: AVERAGE
+              dependencies:
+                - *id001
+        - uuid: b44d2e2e4a4f47529ac379c3cab2ebe8
+          name: 'WAN1: public IP reachability'
+          type: SIMPLE
+          key: icmpping[{$GWN.WAN1.PUBLIC.IP},3,200,,1000]
+          delay: 1m
+          history: 31d
+          description: Set {$GWN.WAN1.PUBLIC.IP} (IP or DDNS name) on the host, then enable the WAN1 items.
+          valuemap:
+            name: Service state
+          status: DISABLED
+          tags:
+            - tag: component
+              value: wan
+            - &id002
+              tag: wan
+              value: WAN1
+          triggers:
+            - uuid: 91d1ae51353045cea4b517524cb904fe
+              expression: max(/Grandstream GWN700x by SNMP/icmpping[{$GWN.WAN1.PUBLIC.IP},3,200,,1000],#3)=0
+              name: 'GWN700x: WAN1 unreachable from Zabbix'
+              priority: HIGH
+        - uuid: 8f09c3bf0fed410483215998b8a876ef
+          name: 'WAN1: packet loss'
+          type: SIMPLE
+          key: icmppingloss[{$GWN.WAN1.PUBLIC.IP},10,200,,1000]
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          units: '%'
+          status: DISABLED
+          tags:
+            - tag: component
+              value: wan
+            - *id002
+          triggers:
+            - uuid: 3b1a5e4330a544408d73df398a0128e2
+              expression: min(/Grandstream GWN700x by SNMP/icmppingloss[{$GWN.WAN1.PUBLIC.IP},10,200,,1000],5m)>{$ICMP_LOSS_WARN} and min(/Grandstream GWN700x by SNMP/icmppingloss[{$GWN.WAN1.PUBLIC.IP},10,200,,1000],5m)<100
+              name: 'GWN700x: WAN1 packet loss above {$ICMP_LOSS_WARN}%'
+              priority: WARNING
+        - uuid: 9914c85a5cd04733aa6ffec278649d37
+          name: 'WAN1: response time'
+          type: SIMPLE
+          key: icmppingsec[{$GWN.WAN1.PUBLIC.IP},10,200,,1000,avg]
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          units: s
+          status: DISABLED
+          tags:
+            - tag: component
+              value: wan
+            - *id002
+          triggers:
+            - uuid: 732d4a08122c4b3b84ce3746154c568d
+              expression: avg(/Grandstream GWN700x by SNMP/icmppingsec[{$GWN.WAN1.PUBLIC.IP},10,200,,1000,avg],5m)>{$ICMP_RESPONSE_TIME_WARN}
+              name: 'GWN700x: WAN1 latency above {$ICMP_RESPONSE_TIME_WARN}s'
+              priority: WARNING
+        - uuid: 97acd157db944a72b7810641806f96e6
+          name: 'WAN2: public IP reachability'
+          type: SIMPLE
+          key: icmpping[{$GWN.WAN2.PUBLIC.IP},3,200,,1000]
+          delay: 1m
+          history: 31d
+          description: Set {$GWN.WAN2.PUBLIC.IP} (IP or DDNS name) on the host, then enable the WAN2 items.
+          valuemap:
+            name: Service state
+          status: DISABLED
+          tags:
+            - tag: component
+              value: wan
+            - &id003
+              tag: wan
+              value: WAN2
+          triggers:
+            - uuid: c1ff1899745f425c8d19e3d0443ec706
+              expression: max(/Grandstream GWN700x by SNMP/icmpping[{$GWN.WAN2.PUBLIC.IP},3,200,,1000],#3)=0
+              name: 'GWN700x: WAN2 unreachable from Zabbix'
+              priority: HIGH
+        - uuid: e59b3cece4dd452a8407d262cdd1a82d
+          name: 'WAN2: packet loss'
+          type: SIMPLE
+          key: icmppingloss[{$GWN.WAN2.PUBLIC.IP},10,200,,1000]
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          units: '%'
+          status: DISABLED
+          tags:
+            - tag: component
+              value: wan
+            - *id003
+          triggers:
+            - uuid: 6f40c79d25e5493b86efb67b342773cd
+              expression: min(/Grandstream GWN700x by SNMP/icmppingloss[{$GWN.WAN2.PUBLIC.IP},10,200,,1000],5m)>{$ICMP_LOSS_WARN} and min(/Grandstream GWN700x by SNMP/icmppingloss[{$GWN.WAN2.PUBLIC.IP},10,200,,1000],5m)<100
+              name: 'GWN700x: WAN2 packet loss above {$ICMP_LOSS_WARN}%'
+              priority: WARNING
+        - uuid: b33080098ef9405c9ef3f1fcd6ba9fbe
+          name: 'WAN2: response time'
+          type: SIMPLE
+          key: icmppingsec[{$GWN.WAN2.PUBLIC.IP},10,200,,1000,avg]
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          units: s
+          status: DISABLED
+          tags:
+            - tag: component
+              value: wan
+            - *id003
+          triggers:
+            - uuid: afa8ea5662f44f07af2c8db29aaeede5
+              expression: avg(/Grandstream GWN700x by SNMP/icmppingsec[{$GWN.WAN2.PUBLIC.IP},10,200,,1000,avg],5m)>{$ICMP_RESPONSE_TIME_WARN}
+              name: 'GWN700x: WAN2 latency above {$ICMP_RESPONSE_TIME_WARN}s'
+              priority: WARNING
+        - uuid: d0947863a09e412daec74b92f8c2d691
+          name: Device model
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.42397.1.3.1.1.0
+          key: gwn.device.model
+          delay: 1h
+          history: 31d
+          trends: '0'
+          value_type: CHAR
+          preprocessing:
+            - &id004
+              type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 12h
+          tags:
+            - tag: component
+              value: inventory
+        - uuid: 339ea060235f4fee9c4c28791812ec07
+          name: Device name
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.42397.1.3.1.2.0
+          key: gwn.device.name
+          delay: 15m
+          history: 31d
+          trends: '0'
+          value_type: CHAR
+          preprocessing:
+            - *id004
+          tags:
+            - tag: component
+              value: inventory
+        - uuid: cae29ac20b9249168b6797e178a18bf0
+          name: Device MAC address
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.42397.1.3.1.3.0
+          key: gwn.device.mac
+          delay: 1h
+          history: 31d
+          trends: '0'
+          value_type: CHAR
+          preprocessing:
+            - *id004
+          tags:
+            - tag: component
+              value: inventory
+        - uuid: bf8dc9c1fd54433d9fe0680e00eb6ca7
+          name: Serial number
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.42397.1.3.1.9.0
+          key: gwn.device.serial
+          delay: 1h
+          history: 31d
+          trends: '0'
+          value_type: CHAR
+          preprocessing:
+            - *id004
+          tags:
+            - tag: component
+              value: inventory
+          triggers:
+            - uuid: f99d331a8f4b46ce8924c742b4a518f3
+              expression: change(/Grandstream GWN700x by SNMP/gwn.device.serial)=1 and length(last(/Grandstream GWN700x by SNMP/gwn.device.serial))>0
+              name: 'GWN700x: Router hardware replaced (serial number changed)'
+              priority: INFO
+              manual_close: 'YES'
+        - uuid: 25a396cb913d4d15a5d3fc6326f18eee
+          name: Firmware version
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.42397.1.3.1.4.0
+          key: gwn.device.firmware
+          delay: 15m
+          history: 31d
+          trends: '0'
+          value_type: CHAR
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - "var v = value.trim();\nif (/^([0-9A-Fa-f]{2}[ \\n]*)+$/.test(v)) {\n  var o = ''; v.match(/[0-9A-Fa-f]{2}/g).forEach(function (h) { var c = parseInt(h, 16); if (c > 0) o += String.fromCharCode(c); });\n  return o.trim();\n}\nreturn v.replace(/\\u0000/g, '').trim();"
+            - *id004
+          tags:
+            - tag: component
+              value: inventory
+          triggers:
+            - uuid: 858b228ab08b4cb593eba388214cc7c5
+              expression: change(/Grandstream GWN700x by SNMP/gwn.device.firmware)=1 and length(last(/Grandstream GWN700x by SNMP/gwn.device.firmware))>0
+              name: 'GWN700x: Firmware version changed'
+              priority: INFO
+              description: Firmware is now {ITEM.LASTVALUE1}. Confirm the upgrade was planned.
+              manual_close: 'YES'
+        - uuid: 83ce702b6a2b44de8537e12d01ac6a04
+          name: WAN IPv4 addresses
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.42397.1.3.1.5.0
+          key: gwn.wan.ipv4
+          delay: 1m
+          history: 31d
+          trends: '0'
+          value_type: CHAR
+          description: All WAN IPv4 addresses, ";"-separated (gwnDeviceIPv4Address). A WAN that loses its link or PPPoE session drops out of this list.
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - "var v = value.trim();\nif (/^([0-9A-Fa-f]{2}[ \\n]*)+$/.test(v)) {\n  var o = ''; v.match(/[0-9A-Fa-f]{2}/g).forEach(function (h) { var c = parseInt(h, 16); if (c > 0) o += String.fromCharCode(c); });\n  return o.trim();\n}\nreturn v.replace(/\\u0000/g, '').trim();"
+            - *id004
+          tags:
+            - tag: component
+              value: wan
+          triggers:
+            - uuid: 3104f130bc2948c8872b864733bc0d96
+              expression: change(/Grandstream GWN700x by SNMP/gwn.wan.ipv4)=1 and length(last(/Grandstream GWN700x by SNMP/gwn.wan.ipv4))>0
+              name: 'GWN700x: WAN IP address changed'
+              opdata: 'Now: {ITEM.LASTVALUE1}'
+              priority: INFO
+              description: A WAN public IP changed (PPPoE reconnect or ISP reassignment). Update DDNS / VPN peers if they use the IP.
+              manual_close: 'YES'
+        - uuid: 5b6efd4788324a60855ae75fc7165e05
+          name: WAN IPv6 addresses
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.42397.1.3.1.6.0
+          key: gwn.wan.ipv6
+          delay: 5m
+          history: 31d
+          trends: '0'
+          value_type: CHAR
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - "var v = value.trim();\nif (/^([0-9A-Fa-f]{2}[ \\n]*)+$/.test(v)) {\n  var o = ''; v.match(/[0-9A-Fa-f]{2}/g).forEach(function (h) { var c = parseInt(h, 16); if (c > 0) o += String.fromCharCode(c); });\n  return o.trim();\n}\nreturn v.replace(/\\u0000/g, '').trim();"
+            - *id004
+          tags:
+            - tag: component
+              value: wan
+        - uuid: d92cdb4815f74596a51c22069de454f5
+          name: WAN links with an IPv4 address
+          type: DEPENDENT
+          key: gwn.wan.up_count
+          delay: '0'
+          history: 31d
+          master_item:
+            key: gwn.wan.ipv4
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - return value.split(';').filter(function (s) { return s.trim().length > 0; }).length;
+          tags:
+            - tag: component
+              value: wan
+          triggers:
+            - uuid: fb984577280a41668bca295ea66c376c
+              expression: '({$GWN.WAN.EXPECTED}>0 and last(/Grandstream GWN700x by SNMP/gwn.wan.up_count)<{$GWN.WAN.EXPECTED}) or ({$GWN.WAN.EXPECTED}=0 and last(/Grandstream GWN700x by SNMP/gwn.wan.up_count)<max(/Grandstream GWN700x by SNMP/gwn.wan.up_count,{$GWN.WAN.BASELINE}))'
+              name: 'GWN700x: WAN link down (fewer WAN IPs than normal)'
+              opdata: 'Active WANs: {ITEM.LASTVALUE1}'
+              priority: HIGH
+              description: Fewer WANs hold an IPv4 address than normal. "Normal" is the highest count seen in the last {$GWN.WAN.BASELINE}, so it adapts to 1, 2 or more WANs per router. Set {$GWN.WAN.EXPECTED} on the host to fix the number instead. After a WAN is permanently removed, the alert clears once {$GWN.WAN.BASELINE} has passed.
+              dependencies:
+                - &id005
+                  name: 'GWN700x: No SNMP data collection'
+                  expression: max(/Grandstream GWN700x by SNMP/zabbix[host,snmp,available],{$SNMP.TIMEOUT})=0
+            - uuid: f93730e5d94f4707aefce4f16f0dba47
+              expression: last(/Grandstream GWN700x by SNMP/gwn.wan.up_count)=0 and max(/Grandstream GWN700x by SNMP/gwn.wan.up_count,{$GWN.WAN.BASELINE})>0
+              name: 'GWN700x: All WAN links down'
+              priority: DISASTER
+              description: No WAN holds an IPv4 address.
+              dependencies:
+                - *id005
+        - uuid: 0d15fe142aa244ce86c55f637b3b7d1b
+          name: Uptime (router)
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.42397.1.3.1.7.0
+          key: gwn.device.uptime
+          delay: 1m
+          history: 31d
+          units: uptime
+          preprocessing:
+            - type: MULTIPLIER
+              parameters:
+                - '0.01'
+          tags:
+            - tag: component
+              value: system
+          triggers:
+            - uuid: f719c45d9629480c94c61539fd8ca2b0
+              expression: last(/Grandstream GWN700x by SNMP/gwn.device.uptime)>0 and last(/Grandstream GWN700x by SNMP/gwn.device.uptime)<10m
+              name: 'GWN700x: Router has been restarted'
+              opdata: 'Uptime: {ITEM.LASTVALUE1}'
+              priority: WARNING
+              description: 'Uptime under 10 minutes: reboot, power loss or firmware upgrade.'
+              manual_close: 'YES'
+        - uuid: 7614a81890394faaad9df88ee842429d
+          name: System description
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.1.1.0
+          key: system.descr
+          delay: 15m
+          history: 31d
+          trends: '0'
+          value_type: CHAR
+          description: 'Kernel and firmware build string, e.g. "Linux Grandstream-GWN7003 5.4.55 #0 SMP <build date> armv7l".'
+          preprocessing:
+            - *id004
+          tags:
+            - tag: component
+              value: system
+        - uuid: 4d4fa875ed134654ac087ed20f770c5a
+          name: System name
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.1.5.0
+          key: system.name
+          delay: 15m
+          history: 31d
+          trends: '0'
+          value_type: CHAR
+          preprocessing:
+            - *id004
+          tags:
+            - tag: component
+              value: system
+          triggers:
+            - uuid: 8a3995d531a8483496005e644fa20c19
+              expression: change(/Grandstream GWN700x by SNMP/system.name)=1 and length(last(/Grandstream GWN700x by SNMP/system.name))>0
+              name: 'GWN700x: System name has changed'
+              opdata: 'Now: {ITEM.LASTVALUE1}'
+              priority: INFO
+              manual_close: 'YES'
+        - uuid: 1a875f86a3f449bb99edd0aff8baad90
+          name: System location
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.1.6.0
+          key: system.location
+          delay: 1h
+          history: 31d
+          trends: '0'
+          value_type: CHAR
+          preprocessing:
+            - *id004
+          tags:
+            - tag: component
+              value: system
+        - uuid: 3e1d5af33c904ada8377f3e7e11235a6
+          name: System contact
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.1.4.0
+          key: system.contact
+          delay: 1h
+          history: 31d
+          trends: '0'
+          value_type: CHAR
+          preprocessing:
+            - *id004
+          tags:
+            - tag: component
+              value: system
+        - uuid: 270bf0c048a4412cad6a6923abac5a2d
+          name: SNMP agent uptime
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.1.3.0
+          key: system.net.uptime
+          delay: 1m
+          history: 31d
+          units: uptime
+          description: Resets whenever SNMP settings are saved, so it is not used for reboot detection.
+          preprocessing:
+            - type: MULTIPLIER
+              parameters:
+                - '0.01'
+          tags:
+            - tag: component
+              value: system
+        - uuid: 1fd8f826d98c4c5183cd556d66490e52
+          name: Router local time
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.25.1.2.0
+          key: system.localtime
+          delay: 1m
+          history: 31d
+          units: unixtime
+          description: hrSystemDate decoded to Unix time. Used to catch NTP problems (VPN, logs and certificates need correct time).
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var b = (value.match(/[0-9A-Fa-f]{2}/g) || []).map(function (h) { return parseInt(h, 16); });
+
+                  if (b.length < 8) throw ''Unexpected hrSystemDate: '' + value;
+
+                  var t = Date.UTC(b[0] * 256 + b[1], b[2] - 1, b[3], b[4], b[5], b[6]) / 1000;
+
+                  if (b.length >= 11) { var off = b[9] * 3600 + b[10] * 60; t += (b[8] === 0x2B ? -off : off); }
+
+                  return Math.round(t);'
+          tags:
+            - tag: component
+              value: system
+          triggers:
+            - uuid: db38712fec5747fc8437178e4183db57
+              expression: fuzzytime(/Grandstream GWN700x by SNMP/system.localtime,{$GWN.TIME.DIFF.MAX})=0
+              name: 'GWN700x: Router clock is out of sync'
+              priority: WARNING
+              description: Router time differs from the Zabbix server by more than {$GWN.TIME.DIFF.MAX}. Check NTP on the router.
+              dependencies:
+                - *id005
+        - uuid: 47f10fac10ce46f2a9ba23a46409d192
+          name: Number of processes
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.25.1.6.0
+          key: system.processes
+          delay: 1m
+          history: 31d
+          tags:
+            - tag: component
+              value: os
+        - uuid: e79a09f7256f4af79fc828a1febf9ebf
+          name: Net-SNMP agent version
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.2021.100.2.0
+          key: system.snmpd.version
+          delay: 1h
+          history: 31d
+          trends: '0'
+          value_type: CHAR
+          preprocessing:
+            - *id004
+          tags:
+            - tag: component
+              value: os
+        - uuid: 3c39ad6eaf5149c38249eb25f5c62887
+          name: SNMP traps (fallback)
+          type: SNMP_TRAP
+          key: snmptrap.fallback
+          history: 14d
+          trends: '0'
+          value_type: LOG
+          description: Any trap from this router that no other item matches. Needs the Zabbix SNMP trapper.
+          tags:
+            - tag: component
+              value: traps
+        - uuid: d7700591bbcd47c9a7ada6f9499e5697
+          name: CPU user ticks per second
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.2021.11.50.0
+          key: system.cpu.raw[user]
+          delay: 1m
+          history: 7d
+          value_type: FLOAT
+          preprocessing:
+            - &id006
+              type: CHANGE_PER_SECOND
+              parameters:
+                - ''
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: caa4853a96444ff3ba31c5f6939f9d1e
+          name: CPU nice ticks per second
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.2021.11.51.0
+          key: system.cpu.raw[nice]
+          delay: 1m
+          history: 7d
+          value_type: FLOAT
+          preprocessing:
+            - *id006
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 74c9afe47f9d4eb1819a6f77975a9ddf
+          name: CPU system ticks per second
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.2021.11.52.0
+          key: system.cpu.raw[system]
+          delay: 1m
+          history: 7d
+          value_type: FLOAT
+          preprocessing:
+            - *id006
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: c1b0f95455234a6caef2ebe23a6e7f98
+          name: CPU idle ticks per second
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.2021.11.53.0
+          key: system.cpu.raw[idle]
+          delay: 1m
+          history: 7d
+          value_type: FLOAT
+          preprocessing:
+            - *id006
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 6a3044a133b34b169d7a9f8145ffefc4
+          name: CPU iowait ticks per second
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.2021.11.54.0
+          key: system.cpu.raw[iowait]
+          delay: 1m
+          history: 7d
+          value_type: FLOAT
+          preprocessing:
+            - *id006
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 545c4cc637064b61a0fddf6828d83027
+          name: CPU softirq ticks per second
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.2021.11.58.0
+          key: system.cpu.raw[softirq]
+          delay: 1m
+          history: 7d
+          value_type: FLOAT
+          preprocessing:
+            - *id006
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 5551dc350ac04f45b3092e4b622475d4
+          name: CPU utilization
+          type: CALCULATED
+          key: system.cpu.util
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          units: '%'
+          params: 100-100*last(//system.cpu.raw[idle])/(last(//system.cpu.raw[user])+last(//system.cpu.raw[nice])+last(//system.cpu.raw[system])+last(//system.cpu.raw[idle])+last(//system.cpu.raw[iowait]))
+          description: Computed from ssCpuRaw tick counters, the accurate method on this firmware. The ssCpuIdle and hrProcessorLoad gauges are short snapshots.
+          tags:
+            - tag: component
+              value: cpu
+          triggers:
+            - uuid: bee374e31bf34bc08d1b44013898968b
+              expression: min(/Grandstream GWN700x by SNMP/system.cpu.util,10m)>{$CPU.UTIL.CRIT}
+              name: 'GWN700x: High CPU utilization'
+              opdata: 'Current: {ITEM.LASTVALUE1}'
+              priority: WARNING
+              description: 'CPU above {$CPU.UTIL.CRIT}% for 10 minutes. Usual causes: DPI/application identification, bandwidth control, many VPN tunnels, heavy SNMP walks.'
+              dependencies:
+                - *id005
+        - uuid: 58d15e1a74564c9eafc5f5191b787a0d
+          name: CPU user time
+          type: CALCULATED
+          key: system.cpu.pct[user]
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          units: '%'
+          params: 100*last(//system.cpu.raw[user])/(last(//system.cpu.raw[user])+last(//system.cpu.raw[nice])+last(//system.cpu.raw[system])+last(//system.cpu.raw[idle])+last(//system.cpu.raw[iowait]))
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 33f09783c6d54e158a53c841564030b7
+          name: CPU system time
+          type: CALCULATED
+          key: system.cpu.pct[system]
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          units: '%'
+          params: 100*last(//system.cpu.raw[system])/(last(//system.cpu.raw[user])+last(//system.cpu.raw[nice])+last(//system.cpu.raw[system])+last(//system.cpu.raw[idle])+last(//system.cpu.raw[iowait]))
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: d23ef310c0904e57992a409bafc6321f
+          name: CPU iowait time
+          type: CALCULATED
+          key: system.cpu.pct[iowait]
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          units: '%'
+          params: 100*last(//system.cpu.raw[iowait])/(last(//system.cpu.raw[user])+last(//system.cpu.raw[nice])+last(//system.cpu.raw[system])+last(//system.cpu.raw[idle])+last(//system.cpu.raw[iowait]))
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 9f3dae5d97c042569cadf3b527deb7c0
+          name: CPU softirq time
+          type: CALCULATED
+          key: system.cpu.pct[softirq]
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          units: '%'
+          params: 100*last(//system.cpu.raw[softirq])/(last(//system.cpu.raw[user])+last(//system.cpu.raw[nice])+last(//system.cpu.raw[system])+last(//system.cpu.raw[idle])+last(//system.cpu.raw[iowait]))
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 719cdfad861b434f849bd7ed9aa222f3
+          name: CPU core table (walk)
+          type: SNMP_AGENT
+          snmp_oid: walk[1.3.6.1.2.1.25.3.3.1.2]
+          key: system.cpu.cores.walk
+          delay: 1h
+          history: '0'
+          trends: '0'
+          value_type: TEXT
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 27a43a6898bf4f2585850090b4bdbfa2
+          name: Number of CPU cores
+          type: DEPENDENT
+          key: system.cpu.cores
+          delay: '0'
+          history: 31d
+          master_item:
+            key: system.cpu.cores.walk
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var n = value.split(''\n'').filter(function (l) { return /=/.test(l); }).length;
+
+                  return n > 0 ? n : 1;'
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 578125d4152c4146a27e8eabc1474d4a
+          name: Load average (1m)
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.2021.10.1.3.1
+          key: system.cpu.load[avg1]
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 5820ec7af0004de398aaf8d676f8913b
+          name: Load average (5m)
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.2021.10.1.3.2
+          key: system.cpu.load[avg5]
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 5b84ccb8f8184ab5975ebd01b9c275a0
+          name: Load average (15m)
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.2021.10.1.3.3
+          key: system.cpu.load[avg15]
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 9505496f15cd4bafba11bb66005d4b17
+          name: Interrupts per second
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.2021.11.59.0
+          key: system.cpu.intr
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          preprocessing:
+            - *id006
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: a2fbbdad796c42c5bf661151ffa30d2d
+          name: Context switches per second
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.2021.11.60.0
+          key: system.cpu.switches
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          preprocessing:
+            - *id006
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: a1acaacb585540b3898d9911a4aa46a8
+          name: Total memory
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.2021.4.5.0
+          key: vm.memory.total
+          delay: 1m
+          history: 31d
+          units: B
+          preprocessing:
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          tags:
+            - tag: component
+              value: memory
+        - uuid: 77d893a92629498e9a1f7f6212749da2
+          name: Free memory
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.2021.4.6.0
+          key: vm.memory.free
+          delay: 1m
+          history: 31d
+          units: B
+          preprocessing:
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          tags:
+            - tag: component
+              value: memory
+        - uuid: 8755e476082c4e2db36f9a46d521e56f
+          name: Available memory
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.2021.4.27.0
+          key: vm.memory.available
+          delay: 1m
+          history: 31d
+          units: B
+          description: memSysAvail (MemAvailable from the kernel).
+          preprocessing:
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          tags:
+            - tag: component
+              value: memory
+        - uuid: 6c1d1b9ac82b4c61aa819a5e7d3c2543
+          name: Memory buffers
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.2021.4.14.0
+          key: vm.memory.buffers
+          delay: 1m
+          history: 31d
+          units: B
+          preprocessing:
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          tags:
+            - tag: component
+              value: memory
+        - uuid: 9296e38a98894f43b40b096a7497cafe
+          name: Memory cached
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.2021.4.15.0
+          key: vm.memory.cached
+          delay: 1m
+          history: 31d
+          units: B
+          preprocessing:
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          tags:
+            - tag: component
+              value: memory
+        - uuid: 33df0d34bafb443d8fc5fc43e417fa32
+          name: Memory shared
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.2021.4.13.0
+          key: vm.memory.shared
+          delay: 1m
+          history: 31d
+          units: B
+          preprocessing:
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          tags:
+            - tag: component
+              value: memory
+        - uuid: 26e2f8a36afa4b9f9e78f50c65d5543c
+          name: Memory utilization
+          type: CALCULATED
+          key: vm.memory.util
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          units: '%'
+          params: 100*(last(//vm.memory.total)-last(//vm.memory.available))/last(//vm.memory.total)
+          tags:
+            - tag: component
+              value: memory
+          triggers:
+            - uuid: c613a80a4c9744518987f485e6b38da5
+              expression: min(/Grandstream GWN700x by SNMP/vm.memory.util,10m)>{$MEMORY.UTIL.MAX}
+              name: 'GWN700x: High memory utilization'
+              opdata: 'Used: {ITEM.LASTVALUE1}'
+              priority: AVERAGE
+              description: These routers have no swap. When memory runs out, the kernel OOM killer starts terminating services.
+              dependencies:
+                - *id005
+        - uuid: afd33d67d87646d7882ef7dbc91b7c7e
+          name: 'IP: packets received per second'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.4.3.0
+          key: net.ip.in_receives
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          preprocessing:
+            - *id006
+          tags:
+            - tag: component
+              value: ip-stack
+        - uuid: e15bffa710924d42bb4851d8f9ba2cd0
+          name: 'IP: packets forwarded per second'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.4.6.0
+          key: net.ip.forwarded
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          preprocessing:
+            - *id006
+          tags:
+            - tag: component
+              value: ip-stack
+        - uuid: 4c0850ce84b1400180bb4b1fe5f6c641
+          name: 'IP: input discards per second'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.4.8.0
+          key: net.ip.in_discards
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          preprocessing:
+            - *id006
+          tags:
+            - tag: component
+              value: ip-stack
+        - uuid: 52e75bc882534dcc896435f1780cbda2
+          name: 'IP: header errors per second'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.4.4.0
+          key: net.ip.in_hdr_errors
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          preprocessing:
+            - *id006
+          tags:
+            - tag: component
+              value: ip-stack
+        - uuid: a7e18653bd04447e83c1a5ad266ffd96
+          name: 'IP: output no-route per second'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.4.12.0
+          key: net.ip.out_no_routes
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          preprocessing:
+            - *id006
+          tags:
+            - tag: component
+              value: ip-stack
+        - uuid: 753143fdce28497bb6add27d5185c790
+          name: 'UDP: input errors per second'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.7.3.0
+          key: net.udp.in_errors
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          preprocessing:
+            - *id006
+          tags:
+            - tag: component
+              value: ip-stack
+        - uuid: 157721e96ec14cf0bb223e8b4796e565
+          name: 'UDP: no-port datagrams per second'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.7.2.0
+          key: net.udp.noports
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          preprocessing:
+            - *id006
+          tags:
+            - tag: component
+              value: ip-stack
+        - uuid: 1bafbc7af8b74a189c7b100105709f70
+          name: 'ICMP: destination unreachable in per second'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.5.3.0
+          key: net.icmp.in_unreach
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          preprocessing:
+            - *id006
+          tags:
+            - tag: component
+              value: ip-stack
+        - uuid: 7eccad2692564233a070ae558c8404e9
+          name: 'TCP: failed connection attempts per second'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.6.7.0
+          key: net.tcp.attempt_fails
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          preprocessing:
+            - *id006
+          tags:
+            - tag: component
+              value: ip-stack
+        - uuid: e713c2e734954dbf91d6cafee5c2db3d
+          name: 'TCP: resets per second'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.6.8.0
+          key: net.tcp.estab_resets
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          preprocessing:
+            - *id006
+          tags:
+            - tag: component
+              value: ip-stack
+        - uuid: 20dd7f708b774ce8b8d76d9700500d59
+          name: 'TCP: retransmitted segments per second'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.6.12.0
+          key: net.tcp.retrans
+          delay: 1m
+          history: 31d
+          value_type: FLOAT
+          preprocessing:
+            - *id006
+          tags:
+            - tag: component
+              value: ip-stack
+        - uuid: e76a06e8043b4e948e59ef828c7d675f
+          name: 'TCP: established connections (router itself)'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.6.9.0
+          key: net.tcp.estab
+          delay: 1m
+          history: 31d
+          tags:
+            - tag: component
+              value: ip-stack
+        - uuid: bade8eb4a704426ea6a9c5143db138a8
+          name: Routing table entries
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.4.24.6.0
+          key: net.route.count
+          delay: 5m
+          history: 31d
+          tags:
+            - tag: component
+              value: routing
+          triggers:
+            - uuid: 83eb82a9331b4e92ab8b6198fb854ed9
+              expression: change(/Grandstream GWN700x by SNMP/net.route.count)<>0
+              name: 'GWN700x: Routing table changed'
+              opdata: 'Routes: {ITEM.LASTVALUE1}'
+              priority: INFO
+              description: 'Route count changed: WAN failover, PPPoE reconnect, policy route or VPN state change.'
+              manual_close: 'YES'
+        - uuid: 918ff48427cd4c2dbbdf8dbbab26c005
+          name: Routing table (walk)
+          type: SNMP_AGENT
+          snmp_oid: walk[1.3.6.1.2.1.4.21.1.7]
+          key: net.route.walk
+          delay: 5m
+          history: '0'
+          trends: '0'
+          value_type: TEXT
+          tags:
+            - tag: component
+              value: routing
+        - uuid: b63e8c6c0e424d939fd7c76f43eb16cd
+          name: Default gateway
+          type: DEPENDENT
+          key: net.route.default_gw
+          delay: '0'
+          history: 31d
+          trends: '0'
+          value_type: CHAR
+          master_item:
+            key: net.route.walk
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var m = value.match(/\.4\.21\.1\.7\.0\.0\.0\.0 = (?:IpAddress: )?([0-9.]+)/);
+
+                  return m ? m[1] : ''none'';'
+          tags:
+            - tag: component
+              value: routing
+          triggers:
+            - uuid: 7a6e5a6e64194cb8be5c5a2181d7182e
+              expression: last(/Grandstream GWN700x by SNMP/net.route.default_gw)="none"
+              name: 'GWN700x: No default route'
+              priority: HIGH
+              description: 'The main routing table has no default gateway: Internet access is down.'
+              dependencies:
+                - *id005
+            - uuid: 7818abc0c15945ffb422ca9e2ed4f30e
+              expression: change(/Grandstream GWN700x by SNMP/net.route.default_gw)=1 and last(/Grandstream GWN700x by SNMP/net.route.default_gw)<>"none"
+              name: 'GWN700x: Default gateway changed'
+              opdata: Now via {ITEM.LASTVALUE1}
+              priority: INFO
+              description: 'Next hop of the default route changed: usually a WAN failover or a PPPoE reconnect.'
+              manual_close: 'YES'
+        - uuid: 4a7c2f7f614c4f1393bac75c81c310bb
+          name: ARP table (walk)
+          type: SNMP_AGENT
+          snmp_oid: walk[1.3.6.1.2.1.4.22.1.2]
+          key: net.arp.walk
+          delay: 5m
+          history: '0'
+          trends: '0'
+          value_type: TEXT
+          tags:
+            - tag: component
+              value: clients
+        - uuid: bb9ef46aa8a84ac997b1819adbef98df
+          name: ARP neighbors
+          type: DEPENDENT
+          key: net.arp.count
+          delay: '0'
+          history: 31d
+          master_item:
+            key: net.arp.walk
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - return value.split('\n').filter(function (l) { return /=/.test(l); }).length;
+          tags:
+            - tag: component
+              value: clients
+        - uuid: 327cc808b33745498965bfc86f084983
+          name: Wired clients table (walk)
+          type: SNMP_AGENT
+          snmp_oid: walk[1.3.6.1.4.1.42397.1.2.2.1.1.2]
+          key: gwn.clients.wired.walk
+          delay: 5m
+          history: '0'
+          trends: '0'
+          value_type: TEXT
+          tags:
+            - tag: component
+              value: clients
+        - uuid: 6cfae081946a4ba692ada9b060138960
+          name: Wired clients
+          type: DEPENDENT
+          key: gwn.clients.wired
+          delay: '0'
+          history: 31d
+          description: Entries in gwnRouterWiredClientTable (clients the router tracks behind its LAN ports and APs).
+          master_item:
+            key: gwn.clients.wired.walk
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - return value.split('\n').filter(function (l) { return /=/.test(l); }).length;
+          tags:
+            - tag: component
+              value: clients
+          triggers:
+            - uuid: 872aa179d2224027a6a82939275e8ce4
+              expression: last(/Grandstream GWN700x by SNMP/gwn.clients.wired)<{$GWN.CLIENTS.MIN}
+              name: 'GWN700x: Wired clients below expected minimum'
+              opdata: 'Clients: {ITEM.LASTVALUE1}'
+              priority: WARNING
+              description: 'Client count dropped below {$GWN.CLIENTS.MIN}: a LAN switch, AP or VLAN may be down.'
+              dependencies:
+                - *id005
+            - uuid: b2ca1fbb817744f698a57f3bf1ef26d5
+              expression: last(/Grandstream GWN700x by SNMP/gwn.clients.wired)<avg(/Grandstream GWN700x by SNMP/gwn.clients.wired,1h:now-1h)*(1-{$GWN.CLIENTS.DROP.PCT}/100) and avg(/Grandstream GWN700x by SNMP/gwn.clients.wired,1h:now-1h)>={$GWN.CLIENTS.MIN}
+              name: 'GWN700x: Sudden drop in connected clients'
+              opdata: 'Now: {ITEM.LASTVALUE1}'
+              priority: WARNING
+              description: Clients fell more than {$GWN.CLIENTS.DROP.PCT}% below the previous hour average.
+              manual_close: 'YES'
+              dependencies:
+                - *id005
+        - uuid: a726d0505515421483f98e6a976c0c3c
+          name: Wireless clients table (walk)
+          type: SNMP_AGENT
+          snmp_oid: walk[1.3.6.1.4.1.42397.1.2.1.3]
+          key: gwn.clients.wireless.walk
+          delay: 5m
+          history: '0'
+          trends: '0'
+          value_type: TEXT
+          tags:
+            - tag: component
+              value: clients
+        - uuid: 45e0ca54fd6b4f1ea770670d103017d5
+          name: Wireless clients
+          type: DEPENDENT
+          key: gwn.clients.wireless
+          delay: '0'
+          history: 31d
+          description: gwnRouterWirelessClientTable rows (may be empty depending on model and firmware).
+          master_item:
+            key: gwn.clients.wireless.walk
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - "var r = {}; value.split('\\n').forEach(function (l) {\n  var m = l.match(/\\.42397\\.1\\.2\\.1\\.3\\.1\\.\\d+\\.(.+?) =/); if (m) r[m[1]] = 1; });\nreturn Object.keys(r).length;"
+          tags:
+            - tag: component
+              value: clients
+        - uuid: 475c4adb967d440595a17b34899a0b67
+          name: 'SNMPv3: wrong digests (bad auth key)'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.6.3.15.1.1.5.0
+          key: snmp.usm.wrong_digests
+          delay: 5m
+          history: 31d
+          preprocessing:
+            - type: SIMPLE_CHANGE
+              parameters:
+                - ''
+          tags:
+            - tag: component
+              value: security
+        - uuid: f93fef32b3d542c9a2fea2befcc94f4e
+          name: 'SNMPv3: unknown user names'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.6.3.15.1.1.3.0
+          key: snmp.usm.unknown_users
+          delay: 5m
+          history: 31d
+          preprocessing:
+            - type: SIMPLE_CHANGE
+              parameters:
+                - ''
+          tags:
+            - tag: component
+              value: security
+        - uuid: 5020e93655a747f7ac4e36bf61d1ce2f
+          name: 'SNMPv3: decryption errors'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.6.3.15.1.1.6.0
+          key: snmp.usm.decrypt_errors
+          delay: 5m
+          history: 31d
+          preprocessing:
+            - type: SIMPLE_CHANGE
+              parameters:
+                - ''
+          tags:
+            - tag: component
+              value: security
+        - uuid: 14edaf7e20dc4bac9b7ee0ffa2af7085
+          name: 'SNMP: bad community names'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.11.4.0
+          key: snmp.bad_community
+          delay: 5m
+          history: 31d
+          preprocessing:
+            - type: SIMPLE_CHANGE
+              parameters:
+                - ''
+          tags:
+            - tag: component
+              value: security
+        - uuid: b2e356c8baea4b2ebad259cd81ea0a77
+          name: SNMP authentication failures
+          type: CALCULATED
+          key: snmp.auth_failures
+          delay: 5m
+          history: 31d
+          params: last(//snmp.usm.wrong_digests)+last(//snmp.usm.unknown_users)+last(//snmp.usm.decrypt_errors)+last(//snmp.bad_community)
+          tags:
+            - tag: component
+              value: security
+          triggers:
+            - uuid: 744faae05fa142a78c35f7e4dfa6b1b1
+              expression: last(/Grandstream GWN700x by SNMP/snmp.auth_failures)>{$GWN.SNMP.AUTHFAIL.MAX}
+              name: 'GWN700x: SNMP authentication failures'
+              opdata: 'Failures in last poll: {ITEM.LASTVALUE1}'
+              priority: WARNING
+              description: Someone is sending SNMP requests with wrong credentials. If SNMP is reachable from the Internet, restrict Allowed Source IP to the Zabbix public IP.
+              manual_close: 'YES'
+        - uuid: c30317eae72849b99c4c1de40e36ad22
+          name: Process list (walk)
+          type: SNMP_AGENT
+          snmp_oid: walk[1.3.6.1.2.1.25.4.2.1.2]
+          key: proc.walk
+          delay: 2m
+          history: '0'
+          trends: '0'
+          value_type: TEXT
+          tags:
+            - tag: component
+              value: processes
+        - uuid: 129b0b498e104092b33bc8cd2d5929af
+          name: 'Process netifd: count'
+          type: DEPENDENT
+          key: proc.num[netifd]
+          delay: '0'
+          history: 31d
+          description: Network interface daemon. Count of running "netifd" processes.
+          master_item:
+            key: proc.walk
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var re = /= STRING: "netifd"\s*$/; var n = 0;
+
+                  value.split(''\n'').forEach(function (l) { if (re.test(l)) n++; });
+
+                  return n;'
+          tags:
+            - tag: component
+              value: processes
+            - tag: process
+              value: netifd
+          triggers:
+            - uuid: 8f54e53c419f4910b54d232f790ae3b8
+              expression: '{$GWN.PROC.CHECK:"netifd"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[netifd],#3)=0'
+              name: 'GWN700x: Process netifd is not running'
+              priority: HIGH
+              description: Network interface daemon (netifd) is a core firmware process and has not been seen for 3 polls. To ignore it on a router, set {$GWN.PROC.CHECK:"netifd"}=0.
+              dependencies:
+                - *id005
+        - uuid: b42740ff145f4c6a9b80f9d05ae090d2
+          name: 'Process dnsmasq: count'
+          type: DEPENDENT
+          key: proc.num[dnsmasq]
+          delay: '0'
+          history: 31d
+          description: DHCP and DNS server. Count of running "dnsmasq" processes.
+          master_item:
+            key: proc.walk
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var re = /= STRING: "dnsmasq"\s*$/; var n = 0;
+
+                  value.split(''\n'').forEach(function (l) { if (re.test(l)) n++; });
+
+                  return n;'
+          tags:
+            - tag: component
+              value: processes
+            - tag: process
+              value: dnsmasq
+          triggers:
+            - uuid: 47db860859124fe3a739c0401fc2c0ad
+              expression: '{$GWN.PROC.CHECK:"dnsmasq"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[dnsmasq],#3)=0'
+              name: 'GWN700x: Process dnsmasq is not running'
+              priority: HIGH
+              description: DHCP and DNS server (dnsmasq) is a core firmware process and has not been seen for 3 polls. To ignore it on a router, set {$GWN.PROC.CHECK:"dnsmasq"}=0.
+              dependencies:
+                - *id005
+        - uuid: 8a41440f148f4b10aa51897a7cab3291
+          name: 'Process procd: count'
+          type: DEPENDENT
+          key: proc.num[procd]
+          delay: '0'
+          history: 31d
+          description: Process manager. Count of running "procd" processes.
+          master_item:
+            key: proc.walk
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var re = /= STRING: "procd"\s*$/; var n = 0;
+
+                  value.split(''\n'').forEach(function (l) { if (re.test(l)) n++; });
+
+                  return n;'
+          tags:
+            - tag: component
+              value: processes
+            - tag: process
+              value: procd
+          triggers:
+            - uuid: da5bd695644b4af9b8b4a63730969aa1
+              expression: '{$GWN.PROC.CHECK:"procd"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[procd],#3)=0'
+              name: 'GWN700x: Process procd is not running'
+              priority: HIGH
+              description: Process manager (procd) is a core firmware process and has not been seen for 3 polls. To ignore it on a router, set {$GWN.PROC.CHECK:"procd"}=0.
+              dependencies:
+                - *id005
+        - uuid: c5096174e6604d6ea3c962dd82cc2319
+          name: 'Process ubusd: count'
+          type: DEPENDENT
+          key: proc.num[ubusd]
+          delay: '0'
+          history: 31d
+          description: System message bus. Count of running "ubusd" processes.
+          master_item:
+            key: proc.walk
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var re = /= STRING: "ubusd"\s*$/; var n = 0;
+
+                  value.split(''\n'').forEach(function (l) { if (re.test(l)) n++; });
+
+                  return n;'
+          tags:
+            - tag: component
+              value: processes
+            - tag: process
+              value: ubusd
+          triggers:
+            - uuid: 17f113a9989e4465aa2d1c9d2d16148c
+              expression: '{$GWN.PROC.CHECK:"ubusd"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[ubusd],#3)=0'
+              name: 'GWN700x: Process ubusd is not running'
+              priority: HIGH
+              description: System message bus (ubusd) is a core firmware process and has not been seen for 3 polls. To ignore it on a router, set {$GWN.PROC.CHECK:"ubusd"}=0.
+              dependencies:
+                - *id005
+        - uuid: 7e6f1c3994594550b03d84a1c92593bb
+          name: 'Process mwan3track: count'
+          type: DEPENDENT
+          key: proc.num[mwan3track]
+          delay: '0'
+          history: 31d
+          description: Multi-WAN health tracking. Count of running "mwan3track" processes.
+          master_item:
+            key: proc.walk
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var re = /= STRING: "mwan3track"\s*$/; var n = 0;
+
+                  value.split(''\n'').forEach(function (l) { if (re.test(l)) n++; });
+
+                  return n;'
+          tags:
+            - tag: component
+              value: processes
+            - tag: process
+              value: mwan3track
+          triggers:
+            - uuid: 71c1cb82b56a480da0362a8458deac08
+              expression: '{$GWN.PROC.CHECK:"mwan3track"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[mwan3track],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[mwan3track],#4)>0'
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[mwan3track])>0
+              name: 'GWN700x: Process mwan3track is not running'
+              priority: AVERAGE
+              description: Multi-WAN health tracking (mwan3track) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again. Suppressed while "WAN link down" is active, because the firmware stops it with the WAN.
+              dependencies:
+                - *id005
+                - &id007
+                  name: 'GWN700x: WAN link down (fewer WAN IPs than normal)'
+                  expression: '({$GWN.WAN.EXPECTED}>0 and last(/Grandstream GWN700x by SNMP/gwn.wan.up_count)<{$GWN.WAN.EXPECTED}) or ({$GWN.WAN.EXPECTED}=0 and last(/Grandstream GWN700x by SNMP/gwn.wan.up_count)<max(/Grandstream GWN700x by SNMP/gwn.wan.up_count,{$GWN.WAN.BASELINE}))'
+        - uuid: dd00290c44c24a329a19916bf21ffb07
+          name: 'Process pppd: count'
+          type: DEPENDENT
+          key: proc.num[pppd]
+          delay: '0'
+          history: 31d
+          description: PPPoE client. Count of running "pppd" processes.
+          master_item:
+            key: proc.walk
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var re = /= STRING: "pppd"\s*$/; var n = 0;
+
+                  value.split(''\n'').forEach(function (l) { if (re.test(l)) n++; });
+
+                  return n;'
+          tags:
+            - tag: component
+              value: processes
+            - tag: process
+              value: pppd
+          triggers:
+            - uuid: e4fcb86b4dba4602b2575beac2952710
+              expression: '{$GWN.PROC.CHECK:"pppd"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[pppd],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[pppd],#4)>0'
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[pppd])>0
+              name: 'GWN700x: Process pppd is not running'
+              priority: AVERAGE
+              description: PPPoE client (pppd) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again. Suppressed while "WAN link down" is active, because the firmware stops it with the WAN.
+              dependencies:
+                - *id005
+                - *id007
+        - uuid: a94486aaea1d4c84ae07d943cb7b2108
+          name: 'Process zebra: count'
+          type: DEPENDENT
+          key: proc.num[zebra]
+          delay: '0'
+          history: 31d
+          description: Routing daemon (FRR). Count of running "zebra" processes.
+          master_item:
+            key: proc.walk
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var re = /= STRING: "zebra"\s*$/; var n = 0;
+
+                  value.split(''\n'').forEach(function (l) { if (re.test(l)) n++; });
+
+                  return n;'
+          tags:
+            - tag: component
+              value: processes
+            - tag: process
+              value: zebra
+          triggers:
+            - uuid: 5cdd809d42dc4cd3b1f283ec3e9190b3
+              expression: '{$GWN.PROC.CHECK:"zebra"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[zebra],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[zebra],#4)>0'
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[zebra])>0
+              name: 'GWN700x: Process zebra is not running'
+              priority: AVERAGE
+              description: Routing daemon (FRR) (zebra) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again.
+              dependencies:
+                - *id005
+        - uuid: 80efa7d6e0164ce4846602a45bba024e
+          name: 'Process cfmanager: count'
+          type: DEPENDENT
+          key: proc.num[cfmanager]
+          delay: '0'
+          history: 31d
+          description: Grandstream configuration manager. Count of running "cfmanager" processes.
+          master_item:
+            key: proc.walk
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var re = /= STRING: "cfmanager"\s*$/; var n = 0;
+
+                  value.split(''\n'').forEach(function (l) { if (re.test(l)) n++; });
+
+                  return n;'
+          tags:
+            - tag: component
+              value: processes
+            - tag: process
+              value: cfmanager
+          triggers:
+            - uuid: c24aefd9f8064779b2e157158dc0e24e
+              expression: '{$GWN.PROC.CHECK:"cfmanager"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[cfmanager],#3)=0'
+              name: 'GWN700x: Process cfmanager is not running'
+              priority: AVERAGE
+              description: Grandstream configuration manager (cfmanager) is a core firmware process and has not been seen for 3 polls. To ignore it on a router, set {$GWN.PROC.CHECK:"cfmanager"}=0.
+              dependencies:
+                - *id005
+        - uuid: a23901ddc4104e11a5a35b493e15f191
+          name: 'Process controller: count'
+          type: DEPENDENT
+          key: proc.num[controller]
+          delay: '0'
+          history: 31d
+          description: Grandstream AP controller. Count of running "controller" processes.
+          master_item:
+            key: proc.walk
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var re = /= STRING: "controller"\s*$/; var n = 0;
+
+                  value.split(''\n'').forEach(function (l) { if (re.test(l)) n++; });
+
+                  return n;'
+          tags:
+            - tag: component
+              value: processes
+            - tag: process
+              value: controller
+          triggers:
+            - uuid: bd06b54f2f9c43fa84a58ab1d6a7a8fd
+              expression: '{$GWN.PROC.CHECK:"controller"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[controller],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[controller],#4)>0'
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[controller])>0
+              name: 'GWN700x: Process controller is not running'
+              priority: WARNING
+              description: Grandstream AP controller (controller) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again.
+              dependencies:
+                - *id005
+        - uuid: a417dbd4360f4e73bc8f788acd9886a6
+          name: 'Process clients_center: count'
+          type: DEPENDENT
+          key: proc.num[clients_center]
+          delay: '0'
+          history: 31d
+          description: Grandstream client tracking. Count of running "clients_center" processes.
+          master_item:
+            key: proc.walk
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var re = /= STRING: "clients_center"\s*$/; var n = 0;
+
+                  value.split(''\n'').forEach(function (l) { if (re.test(l)) n++; });
+
+                  return n;'
+          tags:
+            - tag: component
+              value: processes
+            - tag: process
+              value: clients_center
+          triggers:
+            - uuid: f4333821527343b997fbd8e42f7957ff
+              expression: '{$GWN.PROC.CHECK:"clients_center"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[clients_center],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[clients_center],#4)>0'
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[clients_center])>0
+              name: 'GWN700x: Process clients_center is not running'
+              priority: WARNING
+              description: Grandstream client tracking (clients_center) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again.
+              dependencies:
+                - *id005
+        - uuid: 4f7ab126002749db8a454f39537cb79a
+          name: 'Process nginx: count'
+          type: DEPENDENT
+          key: proc.num[nginx]
+          delay: '0'
+          history: 31d
+          description: Web management GUI. Count of running "nginx" processes.
+          master_item:
+            key: proc.walk
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var re = /= STRING: "nginx"\s*$/; var n = 0;
+
+                  value.split(''\n'').forEach(function (l) { if (re.test(l)) n++; });
+
+                  return n;'
+          tags:
+            - tag: component
+              value: processes
+            - tag: process
+              value: nginx
+          triggers:
+            - uuid: 28e6f237ed394e64b53fe6ba592e9671
+              expression: '{$GWN.PROC.CHECK:"nginx"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[nginx],#3)=0'
+              name: 'GWN700x: Process nginx is not running'
+              priority: WARNING
+              description: Web management GUI (nginx) is a core firmware process and has not been seen for 3 polls. To ignore it on a router, set {$GWN.PROC.CHECK:"nginx"}=0.
+              dependencies:
+                - *id005
+        - uuid: 372cd74c756c4744b4127983303a650b
+          name: 'Process ntpd: count'
+          type: DEPENDENT
+          key: proc.num[ntpd]
+          delay: '0'
+          history: 31d
+          description: NTP time sync. Count of running "ntpd" processes.
+          master_item:
+            key: proc.walk
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var re = /= STRING: "ntpd"\s*$/; var n = 0;
+
+                  value.split(''\n'').forEach(function (l) { if (re.test(l)) n++; });
+
+                  return n;'
+          tags:
+            - tag: component
+              value: processes
+            - tag: process
+              value: ntpd
+          triggers:
+            - uuid: 0ba4681cd439491fb4d566cb83ecf1e8
+              expression: '{$GWN.PROC.CHECK:"ntpd"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[ntpd],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[ntpd],#4)>0'
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[ntpd])>0
+              name: 'GWN700x: Process ntpd is not running'
+              priority: WARNING
+              description: NTP time sync (ntpd) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again.
+              dependencies:
+                - *id005
+        - uuid: 4e2cc5b6a87a4f9ca7c656c329c0441b
+          name: 'Process logd: count'
+          type: DEPENDENT
+          key: proc.num[logd]
+          delay: '0'
+          history: 31d
+          description: System logger. Count of running "logd" processes.
+          master_item:
+            key: proc.walk
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var re = /= STRING: "logd"\s*$/; var n = 0;
+
+                  value.split(''\n'').forEach(function (l) { if (re.test(l)) n++; });
+
+                  return n;'
+          tags:
+            - tag: component
+              value: processes
+            - tag: process
+              value: logd
+          triggers:
+            - uuid: e16a0d9168824b989088b83e554001d5
+              expression: '{$GWN.PROC.CHECK:"logd"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[logd],#3)=0'
+              name: 'GWN700x: Process logd is not running'
+              priority: WARNING
+              description: System logger (logd) is a core firmware process and has not been seen for 3 polls. To ignore it on a router, set {$GWN.PROC.CHECK:"logd"}=0.
+              dependencies:
+                - *id005
+        - uuid: 37e1f59011ed48db905cf22c55021898
+          name: 'Process crond: count'
+          type: DEPENDENT
+          key: proc.num[crond]
+          delay: '0'
+          history: 31d
+          description: Scheduler. Count of running "crond" processes.
+          master_item:
+            key: proc.walk
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var re = /= STRING: "crond"\s*$/; var n = 0;
+
+                  value.split(''\n'').forEach(function (l) { if (re.test(l)) n++; });
+
+                  return n;'
+          tags:
+            - tag: component
+              value: processes
+            - tag: process
+              value: crond
+          triggers:
+            - uuid: 1aeecb0ef18d4c079d6048b8ea74de47
+              expression: '{$GWN.PROC.CHECK:"crond"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[crond],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[crond],#4)>0'
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[crond])>0
+              name: 'GWN700x: Process crond is not running'
+              priority: WARNING
+              description: Scheduler (crond) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again.
+              dependencies:
+                - *id005
+        - uuid: 0452f657f6a0461bb8546cfa1f126b48
+          name: 'Process dynamic_dns_upd: count'
+          type: DEPENDENT
+          key: proc.num[dynamic_dns_upd]
+          delay: '0'
+          history: 31d
+          description: Dynamic DNS updater. Count of running "dynamic_dns_upd" processes.
+          master_item:
+            key: proc.walk
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var re = /= STRING: "dynamic_dns_upd"\s*$/; var n = 0;
+
+                  value.split(''\n'').forEach(function (l) { if (re.test(l)) n++; });
+
+                  return n;'
+          tags:
+            - tag: component
+              value: processes
+            - tag: process
+              value: dynamic_dns_upd
+          triggers:
+            - uuid: 937ed00a54d54393943d3e1d3c70d437
+              expression: '{$GWN.PROC.CHECK:"dynamic_dns_upd"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[dynamic_dns_upd],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[dynamic_dns_upd],#4)>0'
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[dynamic_dns_upd])>0
+              name: 'GWN700x: Process dynamic_dns_upd is not running'
+              priority: WARNING
+              description: Dynamic DNS updater (dynamic_dns_upd) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again. Suppressed while "WAN link down" is active, because the firmware stops it with the WAN.
+              dependencies:
+                - *id005
+                - *id007
+        - uuid: 269f8c107317465997d6151bb0a7d79f
+          name: 'Process gsdpi: count'
+          type: DEPENDENT
+          key: proc.num[gsdpi]
+          delay: '0'
+          history: 31d
+          description: DPI / application identification. Count of running "gsdpi" processes.
+          master_item:
+            key: proc.walk
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var re = /= STRING: "gsdpi"\s*$/; var n = 0;
+
+                  value.split(''\n'').forEach(function (l) { if (re.test(l)) n++; });
+
+                  return n;'
+          tags:
+            - tag: component
+              value: processes
+            - tag: process
+              value: gsdpi
+          triggers:
+            - uuid: e963ffaf0fc446be990d018d548525b6
+              expression: '{$GWN.PROC.CHECK:"gsdpi"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[gsdpi],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[gsdpi],#4)>0'
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[gsdpi])>0
+              name: 'GWN700x: Process gsdpi is not running'
+              priority: INFO
+              description: DPI / application identification (gsdpi) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again.
+              dependencies:
+                - *id005
+        - uuid: 11fb9160f7334c139e93405d99596757
+          name: 'Process lldpd: count'
+          type: DEPENDENT
+          key: proc.num[lldpd]
+          delay: '0'
+          history: 31d
+          description: LLDP. Count of running "lldpd" processes.
+          master_item:
+            key: proc.walk
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var re = /= STRING: "lldpd"\s*$/; var n = 0;
+
+                  value.split(''\n'').forEach(function (l) { if (re.test(l)) n++; });
+
+                  return n;'
+          tags:
+            - tag: component
+              value: processes
+            - tag: process
+              value: lldpd
+          triggers:
+            - uuid: 5f67348a0b2841e0b774992076e562a1
+              expression: '{$GWN.PROC.CHECK:"lldpd"}=1 and max(/Grandstream GWN700x by SNMP/proc.num[lldpd],#3)=0 and last(/Grandstream GWN700x by SNMP/proc.num[lldpd],#4)>0'
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: last(/Grandstream GWN700x by SNMP/proc.num[lldpd])>0
+              name: 'GWN700x: Process lldpd is not running'
+              priority: INFO
+              description: LLDP (lldpd) was running and has stopped for 3 polls. It only alerts on that change, so routers that never use this feature stay quiet. Clears when the process runs again.
+              dependencies:
+                - *id005
+      discovery_rules:
+        - uuid: e6e9bddf16154ca29246842cbaa5e58a
+          name: Network interfaces discovery
+          type: SNMP_AGENT
+          snmp_oid: discovery[{#IFOPERSTATUS},1.3.6.1.2.1.2.2.1.8,{#IFADMINSTATUS},1.3.6.1.2.1.2.2.1.7,{#IFNAME},1.3.6.1.2.1.31.1.1.1.1,{#IFTYPE},1.3.6.1.2.1.2.2.1.3]
+          key: net.if.discovery
+          delay: 1h
+          filter:
+            evaltype: AND
+            conditions:
+              - macro: '{#IFNAME}'
+                value: '{$NET.IF.IFNAME.MATCHES}'
+                formulaid: A
+              - macro: '{#IFNAME}'
+                value: '{$NET.IF.IFNAME.NOT_MATCHES}'
+                operator: NOT_MATCHES_REGEX
+                formulaid: B
+              - macro: '{#IFADMINSTATUS}'
+                value: '{$NET.IF.IFADMINSTATUS.MATCHES}'
+                formulaid: C
+          description: GWN700x ports sit behind an internal switch, so they appear as VLAN sub-interfaces of eth0 (eth0.N), plus br-lan (LAN bridge), pppoe-wanN (PPPoE WANs), eth0 (switch-to-CPU trunk) and any VPN tunnels. Kernel placeholders (ifb*, gre0, sit0, lan_intN_if...) are filtered out.
+          item_prototypes:
+            - uuid: 52a6ac7da2334b8795f6dbd4f7eceae3
+              name: 'Interface {#IFNAME}: Bits received'
+              type: SNMP_AGENT
+              snmp_oid: 1.3.6.1.2.1.31.1.1.1.6.{#SNMPINDEX}
+              key: net.if.in[ifHCInOctets.{#SNMPINDEX}]
+              delay: 1m
+              history: 31d
+              trends: 365d
+              units: bps
+              preprocessing: &id008
+                - *id006
+                - type: MULTIPLIER
+                  parameters:
+                    - '8'
+              tags:
+                - tag: component
+                  value: network
+                - &id009
+                  tag: interface
+                  value: '{#IFNAME}'
+            - uuid: 789ca8ade9884fb6bacf442eeab98d49
+              name: 'Interface {#IFNAME}: Bits sent'
+              type: SNMP_AGENT
+              snmp_oid: 1.3.6.1.2.1.31.1.1.1.10.{#SNMPINDEX}
+              key: net.if.out[ifHCOutOctets.{#SNMPINDEX}]
+              delay: 1m
+              history: 31d
+              trends: 365d
+              units: bps
+              preprocessing: *id008
+              tags:
+                - tag: component
+                  value: network
+                - *id009
+            - uuid: 847beda48ef44e1390be3ecb872b4d4c
+              name: 'Interface {#IFNAME}: Packets received'
+              type: SNMP_AGENT
+              snmp_oid: 1.3.6.1.2.1.31.1.1.1.7.{#SNMPINDEX}
+              key: net.if.in.packets[{#SNMPINDEX}]
+              delay: 1m
+              history: 31d
+              value_type: FLOAT
+              units: pps
+              preprocessing:
+                - *id006
+              tags:
+                - tag: component
+                  value: network
+                - *id009
+            - uuid: 9571af7c23fe40f097b932e0ea634a63
+              name: 'Interface {#IFNAME}: Packets sent'
+              type: SNMP_AGENT
+              snmp_oid: 1.3.6.1.2.1.31.1.1.1.11.{#SNMPINDEX}
+              key: net.if.out.packets[{#SNMPINDEX}]
+              delay: 1m
+              history: 31d
+              value_type: FLOAT
+              units: pps
+              preprocessing:
+                - *id006
+              tags:
+                - tag: component
+                  value: network
+                - *id009
+            - uuid: 8698c9e6bb8f484aa6241d42b676b858
+              name: 'Interface {#IFNAME}: Multicast packets received'
+              type: SNMP_AGENT
+              snmp_oid: 1.3.6.1.2.1.31.1.1.1.8.{#SNMPINDEX}
+              key: net.if.in.mcast[{#SNMPINDEX}]
+              delay: 1m
+              history: 31d
+              value_type: FLOAT
+              units: pps
+              preprocessing:
+                - *id006
+              tags:
+                - tag: component
+                  value: network
+                - *id009
+            - uuid: 23f5bd90c5074b209bf3d80e75bad6fd
+              name: 'Interface {#IFNAME}: Inbound errors'
+              type: SNMP_AGENT
+              snmp_oid: 1.3.6.1.2.1.2.2.1.14.{#SNMPINDEX}
+              key: net.if.in.errors[ifInErrors.{#SNMPINDEX}]
+              delay: 1m
+              history: 31d
+              value_type: FLOAT
+              preprocessing:
+                - *id006
+              tags:
+                - tag: component
+                  value: network
+                - *id009
+            - uuid: 0c3d06d17d10460f82d2ec0b48fba6fa
+              name: 'Interface {#IFNAME}: Outbound errors'
+              type: SNMP_AGENT
+              snmp_oid: 1.3.6.1.2.1.2.2.1.20.{#SNMPINDEX}
+              key: net.if.out.errors[ifOutErrors.{#SNMPINDEX}]
+              delay: 1m
+              history: 31d
+              value_type: FLOAT
+              preprocessing:
+                - *id006
+              tags:
+                - tag: component
+                  value: network
+                - *id009
+            - uuid: 72470e5c04c14b50a240afb06a5174a2
+              name: 'Interface {#IFNAME}: Inbound discards'
+              type: SNMP_AGENT
+              snmp_oid: 1.3.6.1.2.1.2.2.1.13.{#SNMPINDEX}
+              key: net.if.in.discards[ifInDiscards.{#SNMPINDEX}]
+              delay: 1m
+              history: 31d
+              value_type: FLOAT
+              preprocessing:
+                - *id006
+              tags:
+                - tag: component
+                  value: network
+                - *id009
+            - uuid: 47e8c27817fd4dc0ac7ab636ddfb02ac
+              name: 'Interface {#IFNAME}: Outbound discards'
+              type: SNMP_AGENT
+              snmp_oid: 1.3.6.1.2.1.2.2.1.19.{#SNMPINDEX}
+              key: net.if.out.discards[ifOutDiscards.{#SNMPINDEX}]
+              delay: 1m
+              history: 31d
+              value_type: FLOAT
+              preprocessing:
+                - *id006
+              tags:
+                - tag: component
+                  value: network
+                - *id009
+            - uuid: 2e6cb42b13c542ff895da58ca0234b31
+              name: 'Interface {#IFNAME}: Operational status'
+              type: SNMP_AGENT
+              snmp_oid: 1.3.6.1.2.1.2.2.1.8.{#SNMPINDEX}
+              key: net.if.status[ifOperStatus.{#SNMPINDEX}]
+              delay: 1m
+              history: 31d
+              valuemap:
+                name: IF-MIB::ifOperStatus
+              tags:
+                - tag: component
+                  value: network
+                - *id009
+            - uuid: 9550d47f8e3843928fd0a721b4d2ec35
+              name: 'Interface {#IFNAME}: Admin status'
+              type: SNMP_AGENT
+              snmp_oid: 1.3.6.1.2.1.2.2.1.7.{#SNMPINDEX}
+              key: net.if.adminstatus[ifAdminStatus.{#SNMPINDEX}]
+              delay: 5m
+              history: 31d
+              valuemap:
+                name: IF-MIB::ifAdminStatus
+              tags:
+                - tag: component
+                  value: network
+                - *id009
+            - uuid: e33d920559f7422bb044e65b1e474411
+              name: 'Interface {#IFNAME}: Link speed'
+              type: SNMP_AGENT
+              snmp_oid: 1.3.6.1.2.1.31.1.1.1.15.{#SNMPINDEX}
+              key: net.if.speed[ifHighSpeed.{#SNMPINDEX}]
+              delay: 5m
+              history: 31d
+              units: bps
+              preprocessing:
+                - type: MULTIPLIER
+                  parameters:
+                    - '1000000'
+                - *id004
+              tags:
+                - tag: component
+                  value: network
+                - *id009
+            - uuid: 603b8a8268784d1587b86a505dd7a893
+              name: 'Interface {#IFNAME}: Bandwidth used for alerts'
+              type: CALCULATED
+              key: net.if.bandwidth[{#SNMPINDEX}]
+              delay: 5m
+              history: 31d
+              units: bps
+              params: '({$IF.BW.MBPS:"{#IFNAME}"}>0)*{$IF.BW.MBPS:"{#IFNAME}"}*1000000+({$IF.BW.MBPS:"{#IFNAME}"}=0)*last(//net.if.speed[ifHighSpeed.{#SNMPINDEX}])'
+              description: '{$IF.BW.MBPS:"<ifname>"} if set (use it for the ISP plan on WAN interfaces such as pppoe-wan0), otherwise the link speed. PPPoE and many VLAN interfaces report speed 0.'
+              tags:
+                - tag: component
+                  value: network
+                - *id009
+            - uuid: c51879d185914fadb904286338fab23b
+              name: 'Interface {#IFNAME}: Inbound utilization'
+              type: CALCULATED
+              key: net.if.in.util[{#SNMPINDEX}]
+              delay: 1m
+              history: 31d
+              value_type: FLOAT
+              units: '%'
+              params: '(last(//net.if.bandwidth[{#SNMPINDEX}])>0)*100*last(//net.if.in[ifHCInOctets.{#SNMPINDEX}])/(last(//net.if.bandwidth[{#SNMPINDEX}])+(last(//net.if.bandwidth[{#SNMPINDEX}])=0))'
+              description: 0 when no bandwidth is known for the interface.
+              tags:
+                - tag: component
+                  value: network
+                - *id009
+            - uuid: c8fe72c544cf49cba06e87e5635fe789
+              name: 'Interface {#IFNAME}: Outbound utilization'
+              type: CALCULATED
+              key: net.if.out.util[{#SNMPINDEX}]
+              delay: 1m
+              history: 31d
+              value_type: FLOAT
+              units: '%'
+              params: '(last(//net.if.bandwidth[{#SNMPINDEX}])>0)*100*last(//net.if.out[ifHCOutOctets.{#SNMPINDEX}])/(last(//net.if.bandwidth[{#SNMPINDEX}])+(last(//net.if.bandwidth[{#SNMPINDEX}])=0))'
+              tags:
+                - tag: component
+                  value: network
+                - *id009
+            - uuid: ee19f3be484241eca15015a791a184c5
+              name: 'Interface {#IFNAME}: MTU'
+              type: SNMP_AGENT
+              snmp_oid: 1.3.6.1.2.1.2.2.1.4.{#SNMPINDEX}
+              key: net.if.mtu[{#SNMPINDEX}]
+              delay: 15m
+              history: 31d
+              preprocessing:
+                - *id004
+              tags:
+                - tag: component
+                  value: network
+                - *id009
+            - uuid: b5a7514e65284c9ab321916ebf432664
+              name: 'Port {#IFNAME} {$IF.LABEL:"{#IFNAME}"}: link state'
+              type: DEPENDENT
+              key: net.if.link[{#SNMPINDEX}]
+              delay: '0'
+              history: 31d
+              description: Copy of the operational status, named with the optional port label {$IF.LABEL:"<ifname>"} (e.g. WAN1, LAN 3) for the dashboard. The label is applied at the next interface discovery.
+              master_item:
+                key: net.if.status[ifOperStatus.{#SNMPINDEX}]
+              valuemap:
+                name: IF-MIB::ifOperStatus
+              tags:
+                - tag: component
+                  value: network
+                - tag: interface
+                  value: '{#IFNAME}'
+          trigger_prototypes:
+            - uuid: 5ca2afff39aa453bbd2f2d0eb5e833e6
+              expression: '{$IFCONTROL:"{#IFNAME}"}=1 and last(/Grandstream GWN700x by SNMP/net.if.status[ifOperStatus.{#SNMPINDEX}])=2 and (last(/Grandstream GWN700x by SNMP/net.if.status[ifOperStatus.{#SNMPINDEX}],#1)<>last(/Grandstream GWN700x by SNMP/net.if.status[ifOperStatus.{#SNMPINDEX}],#2))'
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: last(/Grandstream GWN700x by SNMP/net.if.status[ifOperStatus.{#SNMPINDEX}])<>2
+              name: 'Interface {#IFNAME}: Link down'
+              opdata: 'State: {ITEM.LASTVALUE1}'
+              priority: AVERAGE
+              description: Interface went from up to down. Only up-to-down changes alert, so ports that were never connected stay quiet. Set {$IFCONTROL:"<ifname>"}=0 to silence an interface.
+              manual_close: 'YES'
+            - uuid: 2885b96edc7849ddb18febd4123d249d
+              expression: '(avg(/Grandstream GWN700x by SNMP/net.if.in[ifHCInOctets.{#SNMPINDEX}],15m)>({$IF.UTIL.MAX:"{#IFNAME}"}/100)*last(/Grandstream GWN700x by SNMP/net.if.bandwidth[{#SNMPINDEX}]) or avg(/Grandstream GWN700x by SNMP/net.if.out[ifHCOutOctets.{#SNMPINDEX}],15m)>({$IF.UTIL.MAX:"{#IFNAME}"}/100)*last(/Grandstream GWN700x by SNMP/net.if.bandwidth[{#SNMPINDEX}])) and last(/Grandstream GWN700x by SNMP/net.if.bandwidth[{#SNMPINDEX}])>0'
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: avg(/Grandstream GWN700x by SNMP/net.if.in[ifHCInOctets.{#SNMPINDEX}],15m)<(({$IF.UTIL.MAX:"{#IFNAME}"}-5)/100)*last(/Grandstream GWN700x by SNMP/net.if.bandwidth[{#SNMPINDEX}]) and avg(/Grandstream GWN700x by SNMP/net.if.out[ifHCOutOctets.{#SNMPINDEX}],15m)<(({$IF.UTIL.MAX:"{#IFNAME}"}-5)/100)*last(/Grandstream GWN700x by SNMP/net.if.bandwidth[{#SNMPINDEX}])
+              name: 'Interface {#IFNAME}: High bandwidth usage'
+              opdata: 'In: {ITEM.LASTVALUE1}, out: {ITEM.LASTVALUE3}'
+              priority: WARNING
+              description: Average traffic over 15 minutes above {$IF.UTIL.MAX}% of the interface bandwidth. Set {$IF.BW.MBPS:"<wan ifname>"} to the ISP plan so WAN alerts are meaningful.
+              manual_close: 'YES'
+            - uuid: 6c3f6e671e31417ba5b927cfdb393367
+              expression: min(/Grandstream GWN700x by SNMP/net.if.in.errors[ifInErrors.{#SNMPINDEX}],5m)>{$IF.ERRORS.WARN:"{#IFNAME}"} or min(/Grandstream GWN700x by SNMP/net.if.out.errors[ifOutErrors.{#SNMPINDEX}],5m)>{$IF.ERRORS.WARN:"{#IFNAME}"}
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: max(/Grandstream GWN700x by SNMP/net.if.in.errors[ifInErrors.{#SNMPINDEX}],5m)<{$IF.ERRORS.WARN:"{#IFNAME}"}*0.8 and max(/Grandstream GWN700x by SNMP/net.if.out.errors[ifOutErrors.{#SNMPINDEX}],5m)<{$IF.ERRORS.WARN:"{#IFNAME}"}*0.8
+              name: 'Interface {#IFNAME}: High error rate'
+              opdata: 'In: {ITEM.LASTVALUE1}/s, out: {ITEM.LASTVALUE2}/s'
+              priority: WARNING
+              description: Usually a bad cable, SFP, duplex mismatch or interference.
+              manual_close: 'YES'
+            - uuid: c3690d7e1a7e46fdab59923ff32d53e2
+              expression: min(/Grandstream GWN700x by SNMP/net.if.in.discards[ifInDiscards.{#SNMPINDEX}],10m)>{$IF.DISCARDS.WARN:"{#IFNAME}"} or min(/Grandstream GWN700x by SNMP/net.if.out.discards[ifOutDiscards.{#SNMPINDEX}],10m)>{$IF.DISCARDS.WARN:"{#IFNAME}"}
+              name: 'Interface {#IFNAME}: High discard rate'
+              priority: WARNING
+              description: 'Sustained packet discards: congestion, shaping (bandwidth control) or buffer exhaustion.'
+              manual_close: 'YES'
+            - uuid: c9edbbfbceab4103b188ce8c126bf2e7
+              expression: change(/Grandstream GWN700x by SNMP/net.if.speed[ifHighSpeed.{#SNMPINDEX}])<0 and last(/Grandstream GWN700x by SNMP/net.if.speed[ifHighSpeed.{#SNMPINDEX}])>0 and last(/Grandstream GWN700x by SNMP/net.if.status[ifOperStatus.{#SNMPINDEX}])=1
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: change(/Grandstream GWN700x by SNMP/net.if.speed[ifHighSpeed.{#SNMPINDEX}])>0 or last(/Grandstream GWN700x by SNMP/net.if.status[ifOperStatus.{#SNMPINDEX}])=2
+              name: 'Interface {#IFNAME}: Link renegotiated at lower speed'
+              priority: INFO
+              description: Check the cable or SFP.
+              manual_close: 'YES'
+          graph_prototypes:
+            - uuid: d8ecac10e9b64f249baed25a33b2b86a
+              name: 'Interface {#IFNAME}: Traffic'
+              graph_items:
+                - drawtype: GRADIENT_LINE
+                  color: 199C0D
+                  item:
+                    host: Grandstream GWN700x by SNMP
+                    key: net.if.in[ifHCInOctets.{#SNMPINDEX}]
+                - sortorder: '1'
+                  drawtype: BOLD_LINE
+                  color: F63100
+                  item:
+                    host: Grandstream GWN700x by SNMP
+                    key: net.if.out[ifHCOutOctets.{#SNMPINDEX}]
+            - uuid: ec47d984150e4b2e83f39b321822ae91
+              name: 'Interface {#IFNAME}: Errors and discards'
+              graph_items:
+                - color: F63100
+                  item:
+                    host: Grandstream GWN700x by SNMP
+                    key: net.if.in.errors[ifInErrors.{#SNMPINDEX}]
+                - sortorder: '1'
+                  color: FF8000
+                  item:
+                    host: Grandstream GWN700x by SNMP
+                    key: net.if.out.errors[ifOutErrors.{#SNMPINDEX}]
+                - sortorder: '2'
+                  color: 2774A4
+                  item:
+                    host: Grandstream GWN700x by SNMP
+                    key: net.if.in.discards[ifInDiscards.{#SNMPINDEX}]
+                - sortorder: '3'
+                  color: 6C59DC
+                  item:
+                    host: Grandstream GWN700x by SNMP
+                    key: net.if.out.discards[ifOutDiscards.{#SNMPINDEX}]
+          overrides:
+            - name: 'WAN interfaces: raise link-down severity'
+              step: '1'
+              filter:
+                conditions:
+                  - macro: '{#IFNAME}'
+                    value: '{$GWN.WAN.IFNAME.MATCHES}'
+                    formulaid: A
+              operations:
+                - operationobject: TRIGGER_PROTOTYPE
+                  operator: LIKE
+                  value: Link down
+                  severity: HIGH
+                  tags:
+                    - tag: role
+                      value: wan
+                - operationobject: ITEM_PROTOTYPE
+                  operator: REGEXP
+                  value: '.*'
+                  tags:
+                    - tag: role
+                      value: wan
+        - uuid: d16e60317b9f4623b6174576899a71f2
+          name: CPU core discovery
+          type: SNMP_AGENT
+          snmp_oid: discovery[{#CPU.LOAD},1.3.6.1.2.1.25.3.3.1.2]
+          key: system.cpu.discovery
+          delay: 1h
+          item_prototypes:
+            - uuid: c057fd3df67d4e50a7658ada9002e506
+              name: 'CPU core {#SNMPINDEX}: load (1 min)'
+              type: SNMP_AGENT
+              snmp_oid: 1.3.6.1.2.1.25.3.3.1.2.{#SNMPINDEX}
+              key: system.cpu.core[{#SNMPINDEX}]
+              delay: 1m
+              history: 31d
+              units: '%'
+              tags:
+                - tag: component
+                  value: cpu
+        - uuid: a6eca6d9705d4912ba9fc9a3d42ec1b5
+          name: Filesystem discovery
+          type: SNMP_AGENT
+          snmp_oid: discovery[{#FSNAME},1.3.6.1.2.1.25.2.3.1.3,{#FSTYPE},1.3.6.1.2.1.25.2.3.1.2,{#ALLOC_UNITS},1.3.6.1.2.1.25.2.3.1.4]
+          key: vfs.fs.discovery
+          delay: 1h
+          filter:
+            evaltype: AND
+            conditions:
+              - macro: '{#FSTYPE}'
+                value: '{$VFS.FS.FSTYPE.MATCHES}'
+                formulaid: A
+              - macro: '{#FSNAME}'
+                value: '{$VFS.FS.FSNAME.NOT_MATCHES}'
+                operator: NOT_MATCHES_REGEX
+                formulaid: B
+          description: RAM-backed file systems (/tmp, /mnt/ramdrive). A full /tmp breaks logging and config writes.
+          item_prototypes:
+            - uuid: 302345cd086b47789040327f4c17371b
+              name: '{#FSNAME}: Total space'
+              type: SNMP_AGENT
+              snmp_oid: 1.3.6.1.2.1.25.2.3.1.5.{#SNMPINDEX}
+              key: vfs.fs.total[{#SNMPINDEX}]
+              delay: 1h
+              history: 31d
+              units: B
+              preprocessing:
+                - type: MULTIPLIER
+                  parameters:
+                    - '{#ALLOC_UNITS}'
+              tags:
+                - tag: component
+                  value: storage
+            - uuid: 25c36069781f4787930d87fa9a4a482b
+              name: '{#FSNAME}: Used space'
+              type: SNMP_AGENT
+              snmp_oid: 1.3.6.1.2.1.25.2.3.1.6.{#SNMPINDEX}
+              key: vfs.fs.used[{#SNMPINDEX}]
+              delay: 5m
+              history: 31d
+              units: B
+              preprocessing:
+                - type: MULTIPLIER
+                  parameters:
+                    - '{#ALLOC_UNITS}'
+              tags:
+                - tag: component
+                  value: storage
+            - uuid: 19c9fb13d0c5498fad95abe9e42f2e3d
+              name: '{#FSNAME}: Space utilization'
+              type: CALCULATED
+              key: vfs.fs.pused[{#SNMPINDEX}]
+              delay: 5m
+              history: 31d
+              value_type: FLOAT
+              units: '%'
+              params: 100*last(//vfs.fs.used[{#SNMPINDEX}])/last(//vfs.fs.total[{#SNMPINDEX}])
+              tags:
+                - tag: component
+                  value: storage
+              trigger_prototypes:
+                - uuid: c907c6ca27f84e09837907698fc82568
+                  expression: last(/Grandstream GWN700x by SNMP/vfs.fs.pused[{#SNMPINDEX}])>{$VFS.FS.PUSED.MAX.CRIT:"{#FSNAME}"}
+                  name: '{#FSNAME}: Space critically low'
+                  opdata: 'Used: {ITEM.LASTVALUE1}'
+                  priority: AVERAGE
+                  manual_close: 'YES'
+                - uuid: e3136e3bbaf0434580ca888c9b4c0620
+                  expression: last(/Grandstream GWN700x by SNMP/vfs.fs.pused[{#SNMPINDEX}])>{$VFS.FS.PUSED.MAX.WARN:"{#FSNAME}"}
+                  name: '{#FSNAME}: Space low'
+                  opdata: 'Used: {ITEM.LASTVALUE1}'
+                  priority: WARNING
+                  manual_close: 'YES'
+                  dependencies:
+                    - name: '{#FSNAME}: Space critically low'
+                      expression: last(/Grandstream GWN700x by SNMP/vfs.fs.pused[{#SNMPINDEX}])>{$VFS.FS.PUSED.MAX.CRIT:"{#FSNAME}"}
+        - uuid: 7f23fc12810e445d804d1b1a51f39b02
+          name: Firmware process checks discovery (UCD prTable)
+          type: SNMP_AGENT
+          snmp_oid: discovery[{#PROC.NAME},1.3.6.1.4.1.2021.2.1.2]
+          key: ucd.proc.discovery
+          delay: 1h
+          filter:
+            evaltype: AND
+            conditions:
+              - macro: '{#PROC.NAME}'
+                value: '{$GWN.PRTABLE.NOT_MATCHES}'
+                operator: NOT_MATCHES_REGEX
+                formulaid: A
+          description: Process checks that Grandstream configured inside snmpd. smbd/nmbd (USB file sharing) are excluded by default because they only run when USB sharing is on.
+          item_prototypes:
+            - uuid: b39989223c5349e9aaddaf5b34fa33a7
+              name: 'Firmware check {#PROC.NAME}: process count'
+              type: SNMP_AGENT
+              snmp_oid: 1.3.6.1.4.1.2021.2.1.5.{#SNMPINDEX}
+              key: ucd.proc.count[{#SNMPINDEX}]
+              delay: 2m
+              history: 31d
+              tags:
+                - tag: component
+                  value: processes
+                - tag: process
+                  value: '{#PROC.NAME}'
+            - uuid: 874437e21061447ea6c6a229f47c07cb
+              name: 'Firmware check {#PROC.NAME}: error flag'
+              type: SNMP_AGENT
+              snmp_oid: 1.3.6.1.4.1.2021.2.1.100.{#SNMPINDEX}
+              key: ucd.proc.error[{#SNMPINDEX}]
+              delay: 2m
+              history: 31d
+              valuemap:
+                name: UCD error flag
+              tags:
+                - tag: component
+                  value: processes
+                - tag: process
+                  value: '{#PROC.NAME}'
+              trigger_prototypes:
+                - uuid: a6ae689b2e084771a7697d249aa6c278
+                  expression: max(/Grandstream GWN700x by SNMP/ucd.proc.error[{#SNMPINDEX}],#3)=1
+                  name: 'GWN700x: Firmware process check failed for {#PROC.NAME}'
+                  priority: WARNING
+                  description: snmpd reports {#PROC.NAME} outside its expected process count (prErrorFlag=1).
+        - uuid: 931502b0e0e14da49c91b80fddbba954
+          name: Managed SSID discovery
+          type: SNMP_AGENT
+          snmp_oid: discovery[{#SSID},1.3.6.1.4.1.42397.1.2.1.2.1.2,{#BAND},1.3.6.1.4.1.42397.1.2.1.2.1.5]
+          key: gwn.wlan.discovery
+          delay: 1h
+          description: SSIDs the router pushes to the GWN access points it manages (gwnRouterWirelessWlanTable).
+          item_prototypes:
+            - uuid: 95d8557382674d1588ea5d4081a9e3ae
+              name: 'SSID {#SSID} [{#BAND}, #{#SNMPINDEX}]: security'
+              type: SNMP_AGENT
+              snmp_oid: 1.3.6.1.4.1.42397.1.2.1.2.1.4.{#SNMPINDEX}
+              key: gwn.wlan.security[{#SNMPINDEX}]
+              delay: 15m
+              history: 31d
+              trends: '0'
+              value_type: CHAR
+              preprocessing:
+                - *id004
+              tags:
+                - tag: component
+                  value: wireless
+                - tag: ssid
+                  value: '{#SSID}'
+              trigger_prototypes:
+                - uuid: 2d3bd7fe9e834aa0bc433a2d565c10b8
+                  expression: find(/Grandstream GWN700x by SNMP/gwn.wlan.security[{#SNMPINDEX}],,"iregexp","{$GWN.WLAN.INSECURE.MATCHES}")=1
+                  name: 'SSID {#SSID} [{#BAND}]: weak or no encryption'
+                  priority: HIGH
+                  description: The SSID security mode is "{ITEM.LASTVALUE1}". Use WPA2/WPA3 with AES.
+                - uuid: bf3d44c32aa54ebca3bc59eb3cf423b6
+                  expression: change(/Grandstream GWN700x by SNMP/gwn.wlan.security[{#SNMPINDEX}])=1 and length(last(/Grandstream GWN700x by SNMP/gwn.wlan.security[{#SNMPINDEX}]))>0
+                  name: 'SSID {#SSID} [{#BAND}]: security mode changed'
+                  opdata: 'Now: {ITEM.LASTVALUE1}'
+                  priority: INFO
+                  manual_close: 'YES'
+            - uuid: 2aade080de2342048f5a68a39e43efab
+              name: 'SSID {#SSID} [{#BAND}, #{#SNMPINDEX}]: state flag'
+              type: SNMP_AGENT
+              snmp_oid: 1.3.6.1.4.1.42397.1.2.1.2.1.6.{#SNMPINDEX}
+              key: gwn.wlan.flag[{#SNMPINDEX}]
+              delay: 15m
+              history: 31d
+              trends: '0'
+              value_type: CHAR
+              description: Column 6 of the WLAN table ("enabled"/"disabled"). Grandstream does not document it; it is kept for change tracking only.
+              preprocessing:
+                - *id004
+              tags:
+                - tag: component
+                  value: wireless
+                - tag: ssid
+                  value: '{#SSID}'
+      dashboards:
+        - uuid: 9ace400f4fe248708cbfc40ed1ebef30
+          name: GWN700x router overview
+          display_period: '60'
+          auto_start: 'NO'
+          pages:
+            - name: Overview
+              widgets:
+                - type: item
+                  name: Reachable (ICMP)
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 0E3C5C
+                    - type: STRING
+                      name: description
+                      value: Reachable (ICMP)
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: icmpping
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '35'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                  width: '12'
+                  height: '3'
+                - type: item
+                  name: Active WAN links
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 0E3C5C
+                    - type: STRING
+                      name: description
+                      value: Active WAN links
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: gwn.wan.up_count
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '35'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                  x: '12'
+                  width: '12'
+                  height: '3'
+                - type: item
+                  name: Default gateway
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 0E3C5C
+                    - type: STRING
+                      name: description
+                      value: Default gateway
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: net.route.default_gw
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '25'
+                  x: '24'
+                  width: '12'
+                  height: '3'
+                - type: item
+                  name: Uptime
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 0E3C5C
+                    - type: STRING
+                      name: description
+                      value: Uptime
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: gwn.device.uptime
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '25'
+                  x: '36'
+                  width: '12'
+                  height: '3'
+                - type: item
+                  name: Wired clients
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 607D8B
+                    - type: STRING
+                      name: description
+                      value: Wired clients
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: gwn.clients.wired
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '35'
+                  x: '48'
+                  width: '12'
+                  height: '3'
+                - type: item
+                  name: ARP neighbors
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 607D8B
+                    - type: STRING
+                      name: description
+                      value: ARP neighbors
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: net.arp.count
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '35'
+                  x: '60'
+                  width: '12'
+                  height: '3'
+                - type: gauge
+                  name: CPU
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: description
+                      value: CPU
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: system.cpu.util
+                    - type: STRING
+                      name: max
+                      value: '100'
+                    - type: INTEGER
+                      name: decimal_places
+                      value: '1'
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: INTEGER
+                      name: show.2
+                      value: '5'
+                    - type: STRING
+                      name: units
+                      value: '%'
+                    - type: INTEGER
+                      name: value_arc_size
+                      value: '35'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: FB8C00
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '70'
+                    - type: STRING
+                      name: thresholds.2.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.2.threshold
+                      value: '85'
+                  y: '3'
+                  width: '18'
+                  height: '4'
+                - type: gauge
+                  name: Memory
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: description
+                      value: Memory
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: vm.memory.util
+                    - type: STRING
+                      name: max
+                      value: '100'
+                    - type: INTEGER
+                      name: decimal_places
+                      value: '1'
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: INTEGER
+                      name: show.2
+                      value: '5'
+                    - type: STRING
+                      name: units
+                      value: '%'
+                    - type: INTEGER
+                      name: value_arc_size
+                      value: '35'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: FB8C00
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '80'
+                    - type: STRING
+                      name: thresholds.2.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.2.threshold
+                      value: '90'
+                  x: '18'
+                  y: '3'
+                  width: '18'
+                  height: '4'
+                - type: gauge
+                  name: Ping loss
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: description
+                      value: Ping loss
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: icmppingloss
+                    - type: STRING
+                      name: max
+                      value: '100'
+                    - type: INTEGER
+                      name: decimal_places
+                      value: '0'
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: INTEGER
+                      name: show.2
+                      value: '5'
+                    - type: STRING
+                      name: units
+                      value: '%'
+                    - type: INTEGER
+                      name: value_arc_size
+                      value: '35'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: FB8C00
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '5'
+                    - type: STRING
+                      name: thresholds.2.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.2.threshold
+                      value: '20'
+                  x: '36'
+                  y: '3'
+                  width: '18'
+                  height: '4'
+                - type: gauge
+                  name: Ping RTT
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: description
+                      value: Ping RTT
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: icmppingsec
+                    - type: STRING
+                      name: max
+                      value: '0.5'
+                    - type: INTEGER
+                      name: decimal_places
+                      value: '3'
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: INTEGER
+                      name: show.2
+                      value: '5'
+                    - type: STRING
+                      name: units
+                      value: s
+                    - type: INTEGER
+                      name: value_arc_size
+                      value: '35'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: FB8C00
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '0.2'
+                    - type: STRING
+                      name: thresholds.2.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.2.threshold
+                      value: '0.3'
+                  x: '54'
+                  y: '3'
+                  width: '18'
+                  height: '4'
+                - type: item
+                  name: WAN IPv4 addresses
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 607D8B
+                    - type: STRING
+                      name: description
+                      value: WAN IPv4 addresses
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: gwn.wan.ipv4
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '20'
+                  y: '7'
+                  width: '30'
+                  height: '3'
+                - type: item
+                  name: Model
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 607D8B
+                    - type: STRING
+                      name: description
+                      value: Model
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: gwn.device.model
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '20'
+                  x: '30'
+                  y: '7'
+                  width: '10'
+                  height: '3'
+                - type: item
+                  name: Firmware
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 607D8B
+                    - type: STRING
+                      name: description
+                      value: Firmware
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: gwn.device.firmware
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '20'
+                  x: '40'
+                  y: '7'
+                  width: '10'
+                  height: '3'
+                - type: item
+                  name: Serial number
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 607D8B
+                    - type: STRING
+                      name: description
+                      value: Serial number
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: gwn.device.serial
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '20'
+                  x: '50'
+                  y: '7'
+                  width: '11'
+                  height: '3'
+                - type: item
+                  name: Load (15m)
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 607D8B
+                    - type: STRING
+                      name: description
+                      value: Load (15m)
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: system.cpu.load[avg15]
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '25'
+                    - type: INTEGER
+                      name: decimal_places
+                      value: '2'
+                  x: '61'
+                  y: '7'
+                  width: '11'
+                  height: '3'
+                - type: honeycomb
+                  name: 'Ports: link state (green up, red down)'
+                  fields:
+                    - type: STRING
+                      name: items.0
+                      value: 'Port *: link state'
+                    - type: STRING
+                      name: primary_label
+                      value: '{{ITEM.NAME}.regsub("^Port (.+?) *: link state$", "\1")}'
+                    - type: INTEGER
+                      name: primary_label_size_type
+                      value: '1'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: 069C56
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '1'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: D3212C
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '2'
+                    - type: STRING
+                      name: reference
+                      value: AAAAA
+                  y: '10'
+                  width: '72'
+                  height: '4'
+                - type: graph
+                  name: 'GWN700x: CPU utilization by state'
+                  fields:
+                    - type: GRAPH
+                      name: graphid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        name: 'GWN700x: CPU utilization by state'
+                    - type: STRING
+                      name: reference
+                      value: AAAAP
+                  y: '14'
+                  width: '36'
+                  height: '5'
+                - type: graph
+                  name: 'GWN700x: Memory'
+                  fields:
+                    - type: GRAPH
+                      name: graphid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        name: 'GWN700x: Memory'
+                    - type: STRING
+                      name: reference
+                      value: AAAAQ
+                  x: '36'
+                  y: '14'
+                  width: '36'
+                  height: '5'
+                - type: svggraph
+                  name: 'Traffic: PPPoE WAN and LAN bridge'
+                  fields:
+                    - type: STRING
+                      name: ds.0.color
+                      value: 1976D2
+                    - type: STRING
+                      name: ds.0.items.0
+                      value: 'Interface pppoe-*: Bits received'
+                    - type: STRING
+                      name: ds.1.color
+                      value: E53935
+                    - type: STRING
+                      name: ds.1.items.0
+                      value: 'Interface pppoe-*: Bits sent'
+                    - type: STRING
+                      name: ds.2.color
+                      value: 43A047
+                    - type: STRING
+                      name: ds.2.items.0
+                      value: 'Interface br-lan: Bits received'
+                    - type: STRING
+                      name: ds.3.color
+                      value: FB8C00
+                    - type: STRING
+                      name: ds.3.items.0
+                      value: 'Interface br-lan: Bits sent'
+                    - type: INTEGER
+                      name: legend_lines
+                      value: '4'
+                    - type: STRING
+                      name: reference
+                      value: AAAAR
+                  y: '19'
+                  width: '36'
+                  height: '5'
+                - type: graph
+                  name: 'GWN700x: Clients'
+                  fields:
+                    - type: GRAPH
+                      name: graphid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        name: 'GWN700x: Clients'
+                    - type: STRING
+                      name: reference
+                      value: AAAAS
+                  x: '36'
+                  y: '19'
+                  width: '36'
+                  height: '5'
+                - type: graph
+                  name: 'GWN700x: ICMP response time'
+                  fields:
+                    - type: GRAPH
+                      name: graphid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        name: 'GWN700x: ICMP response time'
+                    - type: STRING
+                      name: reference
+                      value: AAAAT
+                  y: '24'
+                  width: '36'
+                  height: '5'
+                - type: graph
+                  name: 'GWN700x: Active WAN links'
+                  fields:
+                    - type: GRAPH
+                      name: graphid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        name: 'GWN700x: Active WAN links'
+                    - type: STRING
+                      name: reference
+                      value: AAAAU
+                  x: '36'
+                  y: '24'
+                  width: '36'
+                  height: '5'
+                - type: graph
+                  name: 'GWN700x: Packets forwarded and dropped'
+                  fields:
+                    - type: GRAPH
+                      name: graphid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        name: 'GWN700x: Packets forwarded and dropped'
+                    - type: STRING
+                      name: reference
+                      value: AAAAV
+                  y: '29'
+                  width: '36'
+                  height: '5'
+                - type: graph
+                  name: 'GWN700x: Load average'
+                  fields:
+                    - type: GRAPH
+                      name: graphid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        name: 'GWN700x: Load average'
+                    - type: STRING
+                      name: reference
+                      value: AAAAW
+                  x: '36'
+                  y: '29'
+                  width: '36'
+                  height: '5'
+            - name: Ports
+              widgets:
+                - type: honeycomb
+                  name: Link state
+                  fields:
+                    - type: STRING
+                      name: items.0
+                      value: 'Port *: link state'
+                    - type: STRING
+                      name: primary_label
+                      value: '{{ITEM.NAME}.regsub("^Port (.+?) *: link state$", "\1")}'
+                    - type: INTEGER
+                      name: primary_label_size_type
+                      value: '1'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: 069C56
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '1'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: D3212C
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '2'
+                    - type: STRING
+                      name: reference
+                      value: AAAAB
+                  width: '72'
+                  height: '5'
+                - type: honeycomb
+                  name: Traffic received (bps)
+                  fields:
+                    - type: STRING
+                      name: items.0
+                      value: 'Interface *: Bits received'
+                    - type: STRING
+                      name: primary_label
+                      value: '{{ITEM.NAME}.regsub("^Interface (.*): Bits received$", "\1")}'
+                    - type: INTEGER
+                      name: primary_label_size_type
+                      value: '1'
+                    - type: INTEGER
+                      name: secondary_label_decimal_places
+                      value: '1'
+                    - type: STRING
+                      name: reference
+                      value: AAAAC
+                  y: '5'
+                  width: '36'
+                  height: '5'
+                - type: honeycomb
+                  name: Traffic sent (bps)
+                  fields:
+                    - type: STRING
+                      name: items.0
+                      value: 'Interface *: Bits sent'
+                    - type: STRING
+                      name: primary_label
+                      value: '{{ITEM.NAME}.regsub("^Interface (.*): Bits sent$", "\1")}'
+                    - type: INTEGER
+                      name: primary_label_size_type
+                      value: '1'
+                    - type: INTEGER
+                      name: secondary_label_decimal_places
+                      value: '1'
+                    - type: STRING
+                      name: reference
+                      value: AAAAD
+                  x: '36'
+                  y: '5'
+                  width: '36'
+                  height: '5'
+                - type: honeycomb
+                  name: Inbound utilization (needs bandwidth macro on WANs)
+                  fields:
+                    - type: STRING
+                      name: items.0
+                      value: 'Interface *: Inbound utilization'
+                    - type: STRING
+                      name: primary_label
+                      value: '{{ITEM.NAME}.regsub("^Interface (.*): Inbound utilization$", "\1")}'
+                    - type: INTEGER
+                      name: primary_label_size_type
+                      value: '1'
+                    - type: INTEGER
+                      name: secondary_label_decimal_places
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: 069C56
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: FF681E
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '70'
+                    - type: STRING
+                      name: thresholds.2.color
+                      value: D3212C
+                    - type: STRING
+                      name: thresholds.2.threshold
+                      value: '90'
+                    - type: STRING
+                      name: reference
+                      value: AAAAE
+                  y: '10'
+                  width: '36'
+                  height: '5'
+                - type: honeycomb
+                  name: Outbound utilization
+                  fields:
+                    - type: STRING
+                      name: items.0
+                      value: 'Interface *: Outbound utilization'
+                    - type: STRING
+                      name: primary_label
+                      value: '{{ITEM.NAME}.regsub("^Interface (.*): Outbound utilization$", "\1")}'
+                    - type: INTEGER
+                      name: primary_label_size_type
+                      value: '1'
+                    - type: INTEGER
+                      name: secondary_label_decimal_places
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: 069C56
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: FF681E
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '70'
+                    - type: STRING
+                      name: thresholds.2.color
+                      value: D3212C
+                    - type: STRING
+                      name: thresholds.2.threshold
+                      value: '90'
+                    - type: STRING
+                      name: reference
+                      value: AAAAF
+                  x: '36'
+                  y: '10'
+                  width: '36'
+                  height: '5'
+                - type: honeycomb
+                  name: Link speed
+                  fields:
+                    - type: STRING
+                      name: items.0
+                      value: 'Interface *: Link speed'
+                    - type: STRING
+                      name: primary_label
+                      value: '{{ITEM.NAME}.regsub("^Interface (.*): Link speed$", "\1")}'
+                    - type: INTEGER
+                      name: primary_label_size_type
+                      value: '1'
+                    - type: INTEGER
+                      name: secondary_label_decimal_places
+                      value: '0'
+                    - type: STRING
+                      name: reference
+                      value: AAAAG
+                  y: '15'
+                  width: '36'
+                  height: '5'
+                - type: honeycomb
+                  name: Errors per second (in)
+                  fields:
+                    - type: STRING
+                      name: items.0
+                      value: 'Interface *: Inbound errors'
+                    - type: STRING
+                      name: primary_label
+                      value: '{{ITEM.NAME}.regsub("^Interface (.*): Inbound errors$", "\1")}'
+                    - type: INTEGER
+                      name: primary_label_size_type
+                      value: '1'
+                    - type: INTEGER
+                      name: secondary_label_decimal_places
+                      value: '2'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: 069C56
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: FF681E
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '0.01'
+                    - type: STRING
+                      name: thresholds.2.color
+                      value: D3212C
+                    - type: STRING
+                      name: thresholds.2.threshold
+                      value: '1'
+                    - type: STRING
+                      name: reference
+                      value: AAAAH
+                  x: '36'
+                  y: '15'
+                  width: '36'
+                  height: '5'
+            - name: Interfaces
+              widgets:
+                - type: svggraph
+                  name: 'All interfaces: bits received'
+                  fields:
+                    - type: STRING
+                      name: ds.0.color
+                      value: 1976D2
+                    - type: STRING
+                      name: ds.0.items.0
+                      value: '*: Bits received'
+                    - type: INTEGER
+                      name: legend_lines
+                      value: '4'
+                    - type: STRING
+                      name: reference
+                      value: AAAAX
+                  width: '36'
+                  height: '5'
+                - type: svggraph
+                  name: 'All interfaces: bits sent'
+                  fields:
+                    - type: STRING
+                      name: ds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: ds.0.items.0
+                      value: '*: Bits sent'
+                    - type: INTEGER
+                      name: legend_lines
+                      value: '4'
+                    - type: STRING
+                      name: reference
+                      value: AAAAY
+                  x: '36'
+                  width: '36'
+                  height: '5'
+                - type: svggraph
+                  name: 'All interfaces: inbound utilization'
+                  fields:
+                    - type: STRING
+                      name: ds.0.color
+                      value: 00897B
+                    - type: STRING
+                      name: ds.0.items.0
+                      value: '*: Inbound utilization'
+                    - type: STRING
+                      name: lefty_max
+                      value: '100'
+                    - type: STRING
+                      name: lefty_min
+                      value: '0'
+                    - type: INTEGER
+                      name: legend_lines
+                      value: '4'
+                    - type: STRING
+                      name: reference
+                      value: AAAAZ
+                  y: '5'
+                  width: '36'
+                  height: '5'
+                - type: svggraph
+                  name: 'All interfaces: outbound utilization'
+                  fields:
+                    - type: STRING
+                      name: ds.0.color
+                      value: 8E24AA
+                    - type: STRING
+                      name: ds.0.items.0
+                      value: '*: Outbound utilization'
+                    - type: STRING
+                      name: lefty_max
+                      value: '100'
+                    - type: STRING
+                      name: lefty_min
+                      value: '0'
+                    - type: INTEGER
+                      name: legend_lines
+                      value: '4'
+                    - type: STRING
+                      name: reference
+                      value: AAABA
+                  x: '36'
+                  y: '5'
+                  width: '36'
+                  height: '5'
+                - type: svggraph
+                  name: 'All interfaces: errors'
+                  fields:
+                    - type: STRING
+                      name: ds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: ds.0.items.0
+                      value: '*: Inbound errors'
+                    - type: STRING
+                      name: ds.1.color
+                      value: FB8C00
+                    - type: STRING
+                      name: ds.1.items.0
+                      value: '*: Outbound errors'
+                    - type: INTEGER
+                      name: legend_lines
+                      value: '4'
+                    - type: STRING
+                      name: reference
+                      value: AAABB
+                  y: '10'
+                  width: '36'
+                  height: '5'
+                - type: svggraph
+                  name: 'All interfaces: discards'
+                  fields:
+                    - type: STRING
+                      name: ds.0.color
+                      value: 6D4C41
+                    - type: STRING
+                      name: ds.0.items.0
+                      value: '*: Inbound discards'
+                    - type: STRING
+                      name: ds.1.color
+                      value: 9E9D24
+                    - type: STRING
+                      name: ds.1.items.0
+                      value: '*: Outbound discards'
+                    - type: INTEGER
+                      name: legend_lines
+                      value: '4'
+                    - type: STRING
+                      name: reference
+                      value: AAABC
+                  x: '36'
+                  y: '10'
+                  width: '36'
+                  height: '5'
+                - type: graphprototype
+                  name: 'Interface *: Traffic'
+                  fields:
+                    - type: INTEGER
+                      name: columns
+                      value: '2'
+                    - type: GRAPH_PROTOTYPE
+                      name: graphid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        name: 'Interface {#IFNAME}: Traffic'
+                    - type: INTEGER
+                      name: rows
+                      value: '3'
+                    - type: STRING
+                      name: reference
+                      value: AAABD
+                  y: '15'
+                  width: '72'
+                  height: '15'
+            - name: Services and health
+              widgets:
+                - type: item
+                  name: netifd
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 0E3C5C
+                    - type: STRING
+                      name: description
+                      value: netifd
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: proc.num[netifd]
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                  width: '12'
+                  height: '3'
+                - type: item
+                  name: dnsmasq
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 0E3C5C
+                    - type: STRING
+                      name: description
+                      value: dnsmasq
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: proc.num[dnsmasq]
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                  x: '12'
+                  width: '12'
+                  height: '3'
+                - type: item
+                  name: procd
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 0E3C5C
+                    - type: STRING
+                      name: description
+                      value: procd
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: proc.num[procd]
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                  x: '24'
+                  width: '12'
+                  height: '3'
+                - type: item
+                  name: ubusd
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 0E3C5C
+                    - type: STRING
+                      name: description
+                      value: ubusd
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: proc.num[ubusd]
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                  x: '36'
+                  width: '12'
+                  height: '3'
+                - type: item
+                  name: mwan3track
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 0E3C5C
+                    - type: STRING
+                      name: description
+                      value: mwan3track
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: proc.num[mwan3track]
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                  x: '48'
+                  width: '12'
+                  height: '3'
+                - type: item
+                  name: pppd
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 0E3C5C
+                    - type: STRING
+                      name: description
+                      value: pppd
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: proc.num[pppd]
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                  x: '60'
+                  width: '12'
+                  height: '3'
+                - type: item
+                  name: zebra
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 0E3C5C
+                    - type: STRING
+                      name: description
+                      value: zebra
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: proc.num[zebra]
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                  y: '3'
+                  width: '12'
+                  height: '3'
+                - type: item
+                  name: cfmanager
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 0E3C5C
+                    - type: STRING
+                      name: description
+                      value: cfmanager
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: proc.num[cfmanager]
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                  x: '12'
+                  y: '3'
+                  width: '12'
+                  height: '3'
+                - type: item
+                  name: controller
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 0E3C5C
+                    - type: STRING
+                      name: description
+                      value: controller
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: proc.num[controller]
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                  x: '24'
+                  y: '3'
+                  width: '12'
+                  height: '3'
+                - type: item
+                  name: clients_center
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 0E3C5C
+                    - type: STRING
+                      name: description
+                      value: clients_center
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: proc.num[clients_center]
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                  x: '36'
+                  y: '3'
+                  width: '12'
+                  height: '3'
+                - type: item
+                  name: nginx
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 0E3C5C
+                    - type: STRING
+                      name: description
+                      value: nginx
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: proc.num[nginx]
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                  x: '48'
+                  y: '3'
+                  width: '12'
+                  height: '3'
+                - type: item
+                  name: ntpd
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 0E3C5C
+                    - type: STRING
+                      name: description
+                      value: ntpd
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: proc.num[ntpd]
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                  x: '60'
+                  y: '3'
+                  width: '12'
+                  height: '3'
+                - type: item
+                  name: logd
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 0E3C5C
+                    - type: STRING
+                      name: description
+                      value: logd
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: proc.num[logd]
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                  y: '6'
+                  width: '12'
+                  height: '3'
+                - type: item
+                  name: crond
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 0E3C5C
+                    - type: STRING
+                      name: description
+                      value: crond
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: proc.num[crond]
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                  x: '12'
+                  y: '6'
+                  width: '12'
+                  height: '3'
+                - type: item
+                  name: dynamic_dns_upd
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 0E3C5C
+                    - type: STRING
+                      name: description
+                      value: dynamic_dns_upd
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: proc.num[dynamic_dns_upd]
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                  x: '24'
+                  y: '6'
+                  width: '12'
+                  height: '3'
+                - type: item
+                  name: gsdpi
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 0E3C5C
+                    - type: STRING
+                      name: description
+                      value: gsdpi
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: proc.num[gsdpi]
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                  x: '36'
+                  y: '6'
+                  width: '12'
+                  height: '3'
+                - type: item
+                  name: lldpd
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 0E3C5C
+                    - type: STRING
+                      name: description
+                      value: lldpd
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: proc.num[lldpd]
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                  x: '48'
+                  y: '6'
+                  width: '12'
+                  height: '3'
+                - type: item
+                  name: Router clock
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: bg_color
+                      value: 607D8B
+                    - type: STRING
+                      name: description
+                      value: Router clock
+                    - type: STRING
+                      name: desc_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: desc_v_pos
+                      value: '0'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: Grandstream GWN700x by SNMP
+                        key: system.localtime
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '1'
+                    - type: STRING
+                      name: value_color
+                      value: FFFFFF
+                    - type: INTEGER
+                      name: value_size
+                      value: '18'
+                  x: '60'
+                  y: '6'
+                  width: '12'
+                  height: '3'
+                - type: svggraph
+                  name: SNMP authentication failures
+                  fields:
+                    - type: STRING
+                      name: ds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: ds.0.items.0
+                      value: SNMP authentication failures
+                    - type: INTEGER
+                      name: legend_lines
+                      value: '4'
+                    - type: STRING
+                      name: reference
+                      value: AAABW
+                  y: '9'
+                  width: '36'
+                  height: '5'
+                - type: svggraph
+                  name: Filesystem utilization
+                  fields:
+                    - type: STRING
+                      name: ds.0.color
+                      value: 1E88E5
+                    - type: STRING
+                      name: ds.0.items.0
+                      value: '*: Space utilization'
+                    - type: STRING
+                      name: lefty_max
+                      value: '100'
+                    - type: STRING
+                      name: lefty_min
+                      value: '0'
+                    - type: INTEGER
+                      name: legend_lines
+                      value: '4'
+                    - type: STRING
+                      name: reference
+                      value: AAABX
+                  x: '36'
+                  y: '9'
+                  width: '36'
+                  height: '5'
+                - type: svggraph
+                  name: Router TCP health
+                  fields:
+                    - type: STRING
+                      name: ds.0.color
+                      value: FB8C00
+                    - type: STRING
+                      name: ds.0.items.0
+                      value: 'TCP: retransmitted segments per second'
+                    - type: STRING
+                      name: ds.1.color
+                      value: E53935
+                    - type: STRING
+                      name: ds.1.items.0
+                      value: 'TCP: resets per second'
+                    - type: STRING
+                      name: ds.2.color
+                      value: 6D4C41
+                    - type: STRING
+                      name: ds.2.items.0
+                      value: 'TCP: failed connection attempts per second'
+                    - type: INTEGER
+                      name: legend_lines
+                      value: '4'
+                    - type: STRING
+                      name: reference
+                      value: AAABY
+                  y: '14'
+                  width: '36'
+                  height: '5'
+                - type: svggraph
+                  name: IP errors
+                  fields:
+                    - type: STRING
+                      name: ds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: ds.0.items.0
+                      value: 'IP: header errors per second'
+                    - type: STRING
+                      name: ds.1.color
+                      value: FB8C00
+                    - type: STRING
+                      name: ds.1.items.0
+                      value: 'IP: input discards per second'
+                    - type: STRING
+                      name: ds.2.color
+                      value: 8E24AA
+                    - type: STRING
+                      name: ds.2.items.0
+                      value: 'IP: output no-route per second'
+                    - type: STRING
+                      name: ds.3.color
+                      value: 6D4C41
+                    - type: STRING
+                      name: ds.3.items.0
+                      value: 'UDP: input errors per second'
+                    - type: INTEGER
+                      name: legend_lines
+                      value: '4'
+                    - type: STRING
+                      name: reference
+                      value: AAABZ
+                  x: '36'
+                  y: '14'
+                  width: '36'
+                  height: '5'
+      tags:
+        - tag: class
+          value: network
+        - tag: target
+          value: grandstream
+        - tag: target
+          value: gwn700x
+      macros:
+        - macro: '{$SNMP.TIMEOUT}'
+          value: 5m
+          description: Time without SNMP data before alerting.
+        - macro: '{$ICMP_LOSS_WARN}'
+          value: '20'
+          description: ICMP loss warning threshold, %.
+        - macro: '{$ICMP_RESPONSE_TIME_WARN}'
+          value: '0.2'
+          description: ICMP response time warning threshold, seconds.
+        - macro: '{$GWN.HTTPS.PORT}'
+          value: '443'
+          description: Web GUI HTTPS port.
+        - macro: '{$GWN.WAN1.PUBLIC.IP}'
+          value: ''
+          description: WAN1 public IP or DDNS name for external checks.
+        - macro: '{$GWN.WAN2.PUBLIC.IP}'
+          value: ''
+          description: WAN2 public IP or DDNS name for external checks.
+        - macro: '{$GWN.WAN.EXPECTED}'
+          value: '0'
+          description: Expected number of WANs with an IPv4 address. 0 = learn it automatically from the last {$GWN.WAN.BASELINE}.
+        - macro: '{$GWN.WAN.IFNAME.MATCHES}'
+          value: '^pppoe-wan[0-9]+$'
+          description: Regex of WAN interface names; their link-down alerts become HIGH. Default covers PPPoE WANs. Set per host, e.g. ^(pppoe-wan0|eth0\.3|eth0\.4)$
+        - macro: '{$GWN.TIME.DIFF.MAX}'
+          value: '60'
+          description: Maximum allowed clock difference, seconds.
+        - macro: '{$CPU.UTIL.CRIT}'
+          value: '85'
+          description: CPU utilization threshold, %.
+        - macro: '{$LOAD_AVG_PER_CPU.MAX.WARN}'
+          value: '3'
+          description: Load per core threshold. Set high because kernel threads inflate load on this platform.
+        - macro: '{$MEMORY.UTIL.MAX}'
+          value: '90'
+          description: Memory utilization threshold, %.
+        - macro: '{$GWN.CLIENTS.MIN}'
+          value: '0'
+          description: Minimum expected wired clients. Set to your normal floor after a few days.
+        - macro: '{$GWN.CLIENTS.DROP.PCT}'
+          value: '50'
+          description: Alert when clients drop this % below the previous hour.
+        - macro: '{$GWN.SNMP.AUTHFAIL.MAX}'
+          value: '0'
+          description: SNMP auth failures allowed per 5-minute poll.
+        - macro: '{$GWN.PROC.CHECK}'
+          value: '1'
+          description: Process checks on (1) or off (0). Use context, e.g. {$GWN.PROC.CHECK:"pppd"}=0.
+        - macro: '{$GWN.PRTABLE.NOT_MATCHES}'
+          value: '^(smbd|nmbd)$'
+          description: Firmware process checks to ignore.
+        - macro: '{$GWN.WLAN.INSECURE.MATCHES}'
+          value: '^(none|open|wep.*|psk\+.*|.*tkip.*)$'
+          description: Security modes considered weak.
+        - macro: '{$IF.LABEL}'
+          value: ''
+          description: Friendly port name shown on the dashboard. Set per interface with context, e.g. {$IF.LABEL:"eth0.4"}=WAN2.
+        - macro: '{$IFCONTROL}'
+          value: '1'
+          description: Link-down alerting (1 on, 0 off). Context per interface.
+        - macro: '{$IF.UTIL.MAX}'
+          value: '90'
+          description: Interface utilization threshold, %.
+        - macro: '{$IF.BW.MBPS}'
+          value: '0'
+          description: Interface bandwidth override in Mbps (context per interface, e.g. {$IF.BW.MBPS:"pppoe-wan0"}=100). 0 = use link speed.
+        - macro: '{$IF.ERRORS.WARN}'
+          value: '2'
+          description: Interface errors per second threshold.
+        - macro: '{$IF.DISCARDS.WARN}'
+          value: '50'
+          description: Interface discards per second threshold.
+        - macro: '{$NET.IF.IFNAME.MATCHES}'
+          value: '^.*$'
+          description: Interfaces to discover.
+        - macro: '{$NET.IF.IFNAME.NOT_MATCHES}'
+          value: '^(lo|tunl0|gre0|gretap0|erspan0|ip_vti0|ip6_vti0|sit0|ip6tnl0|ip6gre0|dummy[0-9]*|ifb[0-9]+|nas[0-9]+|(lan|wan)_int[0-9]+_if)$'
+          description: Kernel placeholder interfaces to ignore.
+        - macro: '{$NET.IF.IFADMINSTATUS.MATCHES}'
+          value: '^1$'
+          description: Discover only administratively enabled interfaces.
+        - macro: '{$VFS.FS.FSTYPE.MATCHES}'
+          value: '.+4$|hrStorageFixedDisk'
+          description: hrStorageFixedDisk only.
+        - macro: '{$VFS.FS.FSNAME.NOT_MATCHES}'
+          value: '^(/dev|/sys|/proc)$'
+          description: File systems to ignore.
+        - macro: '{$VFS.FS.PUSED.MAX.CRIT}'
+          value: '95'
+          description: File system critical threshold, %.
+        - macro: '{$VFS.FS.PUSED.MAX.WARN}'
+          value: '85'
+          description: File system warning threshold, %.
+        - macro: '{$GWN.WAN.BASELINE}'
+          value: 1d
+          description: Look-back period used to learn the normal WAN count.
+      valuemaps:
+        - uuid: 74492d0e7a854bc8b028b5649b4dc9b5
+          name: IF-MIB::ifOperStatus
+          mappings:
+            - value: '1'
+              newvalue: up
+            - value: '2'
+              newvalue: down
+            - value: '3'
+              newvalue: testing
+            - value: '4'
+              newvalue: unknown
+            - value: '5'
+              newvalue: dormant
+            - value: '6'
+              newvalue: notPresent
+            - value: '7'
+              newvalue: lowerLayerDown
+        - uuid: ae1f57b6f059475c9ebb1505e28b886e
+          name: IF-MIB::ifAdminStatus
+          mappings:
+            - value: '1'
+              newvalue: up
+            - value: '2'
+              newvalue: down
+            - value: '3'
+              newvalue: testing
+        - uuid: 8a654d886dd14c91a370749344ea2ad2
+          name: Service state
+          mappings:
+            - value: '0'
+              newvalue: Down
+            - value: '1'
+              newvalue: Up
+        - uuid: 837f7d42a07a4d25b201e4ef4f02a892
+          name: zabbix.host.available
+          mappings:
+            - value: '0'
+              newvalue: not available
+            - value: '1'
+              newvalue: available
+            - value: '2'
+              newvalue: unknown
+        - uuid: e84ca74814bf40d2a9cf13c64f5ad87c
+          name: UCD error flag
+          mappings:
+            - value: '0'
+              newvalue: OK
+            - value: '1'
+              newvalue: Error
+  triggers:
+    - uuid: 51598e523f6d492abb530570f28f6c4a
+      expression: min(/Grandstream GWN700x by SNMP/system.cpu.load[avg15],30m)>{$LOAD_AVG_PER_CPU.MAX.WARN}*last(/Grandstream GWN700x by SNMP/system.cpu.cores)
+      name: 'GWN700x: Load average is too high'
+      opdata: 'Load 15m: {ITEM.LASTVALUE1}, cores: {ITEM.LASTVALUE2}'
+      priority: WARNING
+      description: 15-minute load above {$LOAD_AVG_PER_CPU.MAX.WARN} per core (cores detected automatically). Kernel networking threads inflate load on these routers, so judge by CPU utilization first.
+  graphs:
+    - uuid: fe47fa50510c4421b44e7a6ea2993496
+      name: 'GWN700x: CPU utilization by state'
+      type: STACKED
+      ymin_type_1: FIXED
+      ymax_type_1: FIXED
+      graph_items:
+        - color: 1A7C11
+          item:
+            host: Grandstream GWN700x by SNMP
+            key: system.cpu.pct[user]
+        - color: F63100
+          item:
+            host: Grandstream GWN700x by SNMP
+            key: system.cpu.pct[system]
+          sortorder: '1'
+        - color: 2774A4
+          item:
+            host: Grandstream GWN700x by SNMP
+            key: system.cpu.pct[softirq]
+          sortorder: '2'
+        - color: A54F10
+          item:
+            host: Grandstream GWN700x by SNMP
+            key: system.cpu.pct[iowait]
+          sortorder: '3'
+    - uuid: e3713c28e41c495baa21cc573a7c527c
+      name: 'GWN700x: Load average'
+      graph_items:
+        - color: 1A7C11
+          item:
+            host: Grandstream GWN700x by SNMP
+            key: system.cpu.load[avg1]
+        - color: F63100
+          item:
+            host: Grandstream GWN700x by SNMP
+            key: system.cpu.load[avg5]
+          sortorder: '1'
+        - color: 2774A4
+          item:
+            host: Grandstream GWN700x by SNMP
+            key: system.cpu.load[avg15]
+          sortorder: '2'
+    - uuid: 414575b28a7348bd9b496df53b90d8e1
+      name: 'GWN700x: Memory'
+      graph_items:
+        - color: 1A7C11
+          item:
+            host: Grandstream GWN700x by SNMP
+            key: vm.memory.total
+        - color: F63100
+          item:
+            host: Grandstream GWN700x by SNMP
+            key: vm.memory.available
+          sortorder: '1'
+        - color: 2774A4
+          item:
+            host: Grandstream GWN700x by SNMP
+            key: vm.memory.cached
+          sortorder: '2'
+        - color: A54F10
+          item:
+            host: Grandstream GWN700x by SNMP
+            key: vm.memory.buffers
+          sortorder: '3'
+    - uuid: 1cc06dc332eb48c99728ed0d922032c6
+      name: 'GWN700x: Clients'
+      graph_items:
+        - color: 1A7C11
+          item:
+            host: Grandstream GWN700x by SNMP
+            key: gwn.clients.wired
+        - color: F63100
+          item:
+            host: Grandstream GWN700x by SNMP
+            key: net.arp.count
+          sortorder: '1'
+        - color: 2774A4
+          item:
+            host: Grandstream GWN700x by SNMP
+            key: gwn.clients.wireless
+          sortorder: '2'
+    - uuid: dbde7991a1944cae94cf23e8d300fbaa
+      name: 'GWN700x: Packets forwarded and dropped'
+      graph_items:
+        - color: 1A7C11
+          item:
+            host: Grandstream GWN700x by SNMP
+            key: net.ip.forwarded
+        - color: F63100
+          item:
+            host: Grandstream GWN700x by SNMP
+            key: net.ip.in_discards
+          sortorder: '1'
+        - color: 2774A4
+          item:
+            host: Grandstream GWN700x by SNMP
+            key: net.ip.in_hdr_errors
+          sortorder: '2'
+    - uuid: 3fa3208287124482bd8ed4f67d46416d
+      name: 'GWN700x: ICMP response time'
+      graph_items:
+        - color: 1A7C11
+          item:
+            host: Grandstream GWN700x by SNMP
+            key: icmppingsec
+    - uuid: d7416a90c4c84a6eb8dbacf08ccf1cdc
+      name: 'GWN700x: Active WAN links'
+      graph_items:
+        - color: 1A7C11
+          item:
+            host: Grandstream GWN700x by SNMP
+            key: gwn.wan.up_count
