@@ -237,7 +237,7 @@ zabbix_export:
             - &id004
               type: DISCARD_UNCHANGED_HEARTBEAT
               parameters:
-                - 12h
+                - 10m
           tags:
             - tag: component
               value: inventory
